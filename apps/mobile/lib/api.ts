@@ -151,6 +151,11 @@ export const api = {
     });
   },
 
+  /** Public profile view of any user (server never includes `email` on this route). */
+  getUserProfile(userId: string) {
+    return request<any>(`/auth/users/${userId}`);
+  },
+
   // Recipe CRUD
   getRecipes(params?: { search?: string; difficulty?: string; createdBy?: string }) {
     const query = new URLSearchParams();

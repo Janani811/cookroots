@@ -136,6 +136,34 @@ export class AuthService {
     return user ?? null;
   }
 
+  /**
+   * Profile view for viewing *someone else's* page — deliberately omits
+   * `email`. `getProfile` above returns the full row including email and
+   * must stay reserved for self-view (`/auth/me`, or the viewer confirmed
+   * to be the profile owner); this one is safe to expose on a public,
+   * unauthenticated route.
+   */
+  async getPublicProfile(userId: string) {
+    const [user] = await this.db
+      .select({
+        id: users.id,
+        name: users.name,
+        profileImage: users.profileImage,
+        bio: users.bio,
+        dietaryPreferences: users.dietaryPreferences,
+        location: users.location,
+        website: users.website,
+        instagram: users.instagram,
+        role: users.role,
+        createdAt: users.createdAt,
+      })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+
+    return user ?? null;
+  }
+
   async updateProfile(userId: string, dto: UpdateProfileDto) {
     const [user] = await this.db
       .update(users)

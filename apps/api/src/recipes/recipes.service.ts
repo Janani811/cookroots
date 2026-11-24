@@ -155,6 +155,8 @@ export class RecipesService {
       tag?: string;
       difficulty?: string;
       createdBy?: string;
+      page?: number;
+      limit?: number;
     },
     viewerUserId?: string,
   ) {
@@ -194,11 +196,21 @@ export class RecipesService {
       conditions.push(sql`${filters.tag} = ANY(${recipes.tags})`);
     }
 
+    // Bounded default so this can never turn into an unbounded full-table
+    // scan (recipes/comments had no limit at all before). `limit`/`page`
+    // are accepted from callers but not yet surfaced in the web/mobile UI —
+    // see the comment on SearchRecipesDto.
+    const limit = Math.min(Math.max(filters?.limit ?? 60, 1), 200);
+    const page = Math.max(filters?.page ?? 1, 1);
+    const offset = (page - 1) * limit;
+
     const rows = await this.db
       .select()
       .from(recipes)
       .where(and(...conditions))
-      .orderBy(sql`${recipes.createdAt} desc`);
+      .orderBy(sql`${recipes.createdAt} desc`)
+      .limit(limit)
+      .offset(offset);
 
     return Promise.all(rows.map((row) => this.attachCounts(row)));
   }
@@ -431,7 +443,10 @@ export class RecipesService {
 
   async matchByIngredients(inputIngredients: string[]) {
     const normalized = inputIngredients.map((i) => i.toLowerCase().trim());
-    const allRecipes = await this.findAll();
+    // Explicit max: findAll()'s own default (60) would silently shrink the
+    // pool ingredient-matching scans over. This keeps today's matching
+    // quality while still being bounded rather than truly unlimited.
+    const allRecipes = await this.findAll({ limit: 200 });
 
     return Promise.all(
       allRecipes.map(async (recipe: RecipeRow & { likesCount?: number }) => {

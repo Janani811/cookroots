@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { EmojiReactions } from "@/components/emoji-reactions";
 import { EmojiPickerButton } from "@/components/emoji-picker-button";
@@ -37,7 +38,13 @@ function CommentRow({
     <div>
       <div className="flex items-start justify-between">
         <div>
-          <p className="font-semibold">{comment.user?.name || t("recipeDetail.anonymous")}</p>
+          {comment.user?.id ? (
+            <Link href={`/users/${comment.user.id}`} className="font-semibold hover:underline">
+              {comment.user?.name || t("recipeDetail.anonymous")}
+            </Link>
+          ) : (
+            <p className="font-semibold">{comment.user?.name || t("recipeDetail.anonymous")}</p>
+          )}
           <p className="text-sm text-muted-foreground">
             {new Date(comment.createdAt).toLocaleDateString()}
           </p>

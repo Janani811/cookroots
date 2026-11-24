@@ -90,9 +90,12 @@ export class AuthController {
     return this.authService.getProfile(userId);
   }
 
+  // Public profile route — no guard, so it must never return `email`.
+  // (It used to call the same getProfile() as /auth/me, which does include
+  // email — that leaked any user's email to anyone who knew their id.)
   @Get('users/:userId')
-  getProfile(@Param() params: UserIdParamDto) {
-    return this.authService.getProfile(params.userId);
+  getPublicProfile(@Param() params: UserIdParamDto) {
+    return this.authService.getPublicProfile(params.userId);
   }
 
   @Patch('users/:userId')

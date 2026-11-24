@@ -1,0 +1,174 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { api, type PublicUser } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { SiteHeader } from "@/components/site-header";
+import { RecipeCard } from "@/components/recipe-card";
+import { useTranslation } from "@/lib/i18n/i18n-provider";
+
+export default function PublicProfilePage() {
+  const params = useParams<{ id: string }>();
+  const userId = params.id;
+  const router = useRouter();
+  const { user: viewer } = useAuth();
+  const { t } = useTranslation();
+
+  const [profile, setProfile] = useState<PublicUser | null>(null);
+  const [recipes, setRecipes] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
+
+  useEffect(() => {
+    // Viewing your own public profile is just /profile with extra steps —
+    // send people there instead of maintaining two near-identical views.
+    if (viewer && viewer.id === userId) {
+      router.replace("/profile");
+    }
+  }, [viewer, userId, router]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setNotFound(false);
+
+    Promise.all([
+      api.getUserProfile(userId).catch(() => null),
+      api.getRecipes({ createdBy: userId }).catch(() => []),
+    ]).then(([userResult, recipeResult]) => {
+      if (cancelled) return;
+      if (!userResult) {
+        setNotFound(true);
+      } else {
+        setProfile(userResult);
+        setRecipes(Array.isArray(recipeResult) ? recipeResult : []);
+      }
+      setLoading(false);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-background flex flex-col">
+        <SiteHeader />
+        <main className="flex-1 flex items-center justify-center text-muted-foreground">
+          {t("publicProfile.loading")}
+        </main>
+      </div>
+    );
+  }
+
+  if (notFound || !profile) {
+    return (
+      <div className="min-h-screen bg-background flex flex-col">
+        <SiteHeader />
+        <main className="flex-1 flex items-center justify-center text-muted-foreground">
+          {t("publicProfile.notFound")}
+        </main>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-background">
+      <SiteHeader />
+
+      <main className="mx-auto max-w-5xl px-6 py-8">
+        <div className="flex items-center gap-4 mb-6">
+          <div className="h-20 w-20 rounded-full bg-primary flex items-center justify-center text-primary-foreground text-2xl font-bold overflow-hidden shrink-0">
+            {profile.profileImage ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={profile.profileImage}
+                alt={profile.name}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              profile.name?.charAt(0)?.toUpperCase() || "U"
+            )}
+          </div>
+          <div>
+            <h1 className="text-3xl font-bold">{profile.name}</h1>
+            {profile.location && (
+              <p className="text-muted-foreground">{profile.location}</p>
+            )}
+          </div>
+        </div>
+
+        <div className="bg-card border rounded-xl shadow-sm p-6 text-card-foreground mb-8 space-y-4">
+          {profile.bio && <p>{profile.bio}</p>}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-y-3 text-sm">
+            <div>
+              <p className="text-muted-foreground font-medium mb-1">{t("profile.website")}</p>
+              <p>
+                {profile.website ? (
+                  <a
+                    href={profile.website}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-primary hover:underline"
+                  >
+                    {profile.website}
+                  </a>
+                ) : (
+                  <span className="italic text-muted-foreground">{t("profile.notProvided")}</span>
+                )}
+              </p>
+            </div>
+            <div>
+              <p className="text-muted-foreground font-medium mb-1">{t("profile.instagram")}</p>
+              <p>
+                {profile.instagram ? (
+                  `@${profile.instagram}`
+                ) : (
+                  <span className="italic text-muted-foreground">{t("profile.notProvided")}</span>
+                )}
+              </p>
+            </div>
+            <div>
+              <p className="text-muted-foreground font-medium mb-1">
+                {t("profile.dietaryPreferences")}
+              </p>
+              <p>
+                {profile.dietaryPreferences?.length ? (
+                  <span className="flex flex-wrap gap-1.5 mt-1">
+                    {profile.dietaryPreferences.map((pref) => (
+                      <span
+                        key={pref}
+                        className="px-2.5 py-1 bg-secondary text-secondary-foreground rounded-full text-xs font-medium"
+                      >
+                        {pref}
+                      </span>
+                    ))}
+                  </span>
+                ) : (
+                  <span className="italic text-muted-foreground">{t("profile.none")}</span>
+                )}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <h2 className="text-xl font-bold mb-4">
+          {t("publicProfile.recipesBy", { name: profile.name })}
+        </h2>
+        {recipes.length === 0 ? (
+          <p className="text-muted-foreground text-center py-8">
+            {t("publicProfile.noRecipes")}
+          </p>
+        ) : (
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {recipes.map((recipe) => (
+              <RecipeCard key={recipe.id} recipe={recipe} />
+            ))}
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}

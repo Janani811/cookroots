@@ -50,6 +50,9 @@ export type User = {
   dietaryPreferences?: string[] | null;
 };
 
+/** What GET /auth/users/:id returns — like `User` but never includes `email` (that route is public/unauthenticated). */
+export type PublicUser = Omit<User, "email">;
+
 export type NotificationType = "like" | "comment" | "reply" | "rating" | "tried";
 
 export type ReactionSummary = {
@@ -406,6 +409,11 @@ export const api = {
       method: "PATCH",
       data,
     });
+  },
+
+  /** Public profile view of any user (no email — see `PublicUser`). */
+  async getUserProfile(userId: string) {
+    return request<PublicUser>(`/auth/users/${userId}`);
   },
 
 };

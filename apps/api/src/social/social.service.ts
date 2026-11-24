@@ -74,6 +74,12 @@ export class SocialService {
   }
 
   async getComments(recipeId: string, viewerUserId?: string) {
+    // Hard cap so a recipe that attracts an unusually large (or spammed)
+    // comment volume can't turn this into an unbounded query. Ordered
+    // newest-first, so a reply whose parent falls outside this window would
+    // render as orphaned in the client's thread grouping — an acceptable
+    // trade-off for a bound today; a real paginated/threaded comments API
+    // is the proper long-term fix.
     const rows = await this.db
       .select({
         id: recipeComments.id,
@@ -88,7 +94,8 @@ export class SocialService {
       .from(recipeComments)
       .innerJoin(users, eq(recipeComments.userId, users.id))
       .where(eq(recipeComments.recipeId, recipeId))
-      .orderBy(desc(recipeComments.createdAt));
+      .orderBy(desc(recipeComments.createdAt))
+      .limit(500);
 
     const commentIds = rows.map((r) => r.id);
     const [likeCounts, viewerLikedIds, reactionSummaries] = await Promise.all([

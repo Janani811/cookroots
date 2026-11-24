@@ -746,7 +746,13 @@ export default function RecipeDetailPage() {
                   <CardTitle className="text-base">{t("recipeDetail.recipeBy")}</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <p className="font-semibold">{recipe.author.name}</p>
+                  {recipe.author.id ? (
+                    <Link href={`/users/${recipe.author.id}`} className="font-semibold hover:underline">
+                      {recipe.author.name}
+                    </Link>
+                  ) : (
+                    <p className="font-semibold">{recipe.author.name}</p>
+                  )}
                   <p className="text-sm text-muted-foreground">
                     {new Date(recipe.createdAt).toLocaleDateString()}
                   </p>

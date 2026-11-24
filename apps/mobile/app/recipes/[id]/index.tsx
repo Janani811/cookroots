@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Image, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Image, Pressable, Text, TextInput, View } from "react-native";
 import { ImagePickerField } from "@/components/ImagePickerField";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -325,6 +325,13 @@ export default function RecipeDetailScreen() {
         </Button>
       </View>
       {displayDescription ? <Text className="mt-2 text-neutral-600 dark:text-neutral-400">{displayDescription}</Text> : null}
+      {recipe.author?.id ? (
+        <Pressable onPress={() => router.push(`/users/${recipe.author.id}`)} className="mt-2">
+          <Text className="text-sm text-neutral-500 dark:text-neutral-400">
+            By <Text className="font-semibold text-neutral-700 dark:text-neutral-300">{recipe.author.name}</Text>
+          </Text>
+        </Pressable>
+      ) : null}
       <EmojiReactions
         reactions={descriptionReactions}
         onToggle={(emoji, reactedByViewer) =>

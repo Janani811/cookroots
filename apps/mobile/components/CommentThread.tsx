@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { router } from "expo-router";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -32,9 +33,17 @@ function CommentRow({
 }) {
   return (
     <View>
-      <Text className="font-semibold text-neutral-900 dark:text-neutral-50">
-        {comment.user?.name || comment.authorName || "Anonymous"}
-      </Text>
+      {comment.user?.id ? (
+        <Pressable onPress={() => router.push(`/users/${comment.user!.id}`)}>
+          <Text className="font-semibold text-neutral-900 dark:text-neutral-50">
+            {comment.user?.name || comment.authorName || "Anonymous"}
+          </Text>
+        </Pressable>
+      ) : (
+        <Text className="font-semibold text-neutral-900 dark:text-neutral-50">
+          {comment.user?.name || comment.authorName || "Anonymous"}
+        </Text>
+      )}
       <Text className="mt-1 text-sm text-neutral-600 dark:text-neutral-400">{comment.content || comment.text}</Text>
       <View className="mt-2 flex-row flex-wrap items-center gap-4">
         <Pressable

@@ -229,7 +229,18 @@
     "minutesCookingTime": "{{count}} minutes cooking time",
     "editBack": "Edit",
     "publishing": "Publishing...",
-    "publishRecipe": "🚀 Publish Recipe"
+    "publishRecipe": "🚀 Publish Recipe",
+    "manualEntry": "Write It Yourself",
+    "manualEntryDescription": "Skip AI structuring and enter your recipe details manually",
+    "manualEntryHint": "You'll fill in the title, ingredients, and steps yourself on the next screen — no AI involved.",
+    "continueManualEntry": "Continue →",
+    "reviewSubtitleManual": "Fill in your recipe details below, then publish when you're ready.",
+    "reset": "Reset",
+    "resetTitle": "Clear everything and start this recipe over",
+    "resetDialogTitle": "Reset this recipe?",
+    "resetDialogBody": "This clears the title, description, ingredients, tags, and steps you've entered so far. This can't be undone.",
+    "resetToast": "Recipe reset — start fresh whenever you're ready.",
+    "suggestedTagsLabel": "Suggestions"
   },
   "recipeDetail": {
     "loadFailed": "Failed to load recipe",
@@ -388,5 +399,11 @@
     "requestFailed": "Request failed",
     "requestFailedWithStatus": "Request failed ({{status}})",
     "imageTooLarge": "Image is too large (max {{maxMB}}MB). Please choose a smaller photo."
+  },
+  "publicProfile": {
+    "loading": "Loading profile...",
+    "notFound": "This user couldn't be found.",
+    "recipesBy": "Recipes by {{name}}",
+    "noRecipes": "No public recipes yet."
   }
 }

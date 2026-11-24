@@ -5,6 +5,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Max,
   Min,
   MinLength,
   ValidateNested,
@@ -157,6 +158,25 @@ export class SearchRecipesDto {
   @IsOptional()
   @IsUUID()
   createdBy?: string;
+
+  /**
+   * Both optional and currently unused by the web/mobile clients (they get
+   * a bounded default page back regardless — see RecipesService.findAll).
+   * Accepted here so a "load more" UI can be added later without another
+   * breaking API change.
+   */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number;
 }
 
 export class RecipeIdParamDto {

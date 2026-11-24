@@ -17,7 +17,7 @@ const LANGUAGES = [
 ];
 
 export default function CreateInputScreen() {
-  const { state, update } = useCreateRecipe();
+  const { state, update, resetRecipeFields } = useCreateRecipe();
   const [loading, setLoading] = useState(false);
 
   async function handleStructure() {
@@ -45,6 +45,12 @@ export default function CreateInputScreen() {
     }
   }
 
+  /** Skip AI structuring entirely — go straight to the same preview screen, blank, for manual entry. */
+  function handleManualEntry() {
+    resetRecipeFields();
+    router.push("/create/preview");
+  }
+
   return (
     <ScreenContainer>
       <Text className="text-2xl font-bold text-neutral-900 dark:text-neutral-50">Create Recipe</Text>
@@ -63,47 +69,66 @@ export default function CreateInputScreen() {
         >
           ✏️ Write recipe
         </Button>
+        <Button
+          variant={state.inputMethod === "manual" ? "primary" : "outline"}
+          onPress={() => update({ inputMethod: "manual" })}
+        >
+          📝 Write it myself (skip AI)
+        </Button>
       </View>
 
-      <Text className="mt-6 text-sm font-medium text-neutral-700 dark:text-neutral-300">Language</Text>
-      <View className="mt-2 flex-row gap-2">
-        {LANGUAGES.map((lang) => (
-          <Chip
-            key={lang.code}
-            label={lang.label}
-            active={state.language === lang.code}
-            onPress={() => update({ language: lang.code })}
-            className="flex-1"
-          />
-        ))}
-      </View>
+      {state.inputMethod === "manual" ? (
+        <>
+          <Text className="mt-6 text-sm text-neutral-600 dark:text-neutral-400">
+            You&apos;ll fill in the title, ingredients, and steps yourself on the next screen — no AI involved.
+          </Text>
+          <Button className="mt-6" onPress={handleManualEntry}>
+            Continue →
+          </Button>
+        </>
+      ) : (
+        <>
+          <Text className="mt-6 text-sm font-medium text-neutral-700 dark:text-neutral-300">Language</Text>
+          <View className="mt-2 flex-row gap-2">
+            {LANGUAGES.map((lang) => (
+              <Chip
+                key={lang.code}
+                label={lang.label}
+                active={state.language === lang.code}
+                onPress={() => update({ language: lang.code })}
+                className="flex-1"
+              />
+            ))}
+          </View>
 
-      <View className="mt-6">
-        <Input
-          label="Recipe Text"
-          placeholder={`Paste your recipe ${state.inputMethod === "voice" ? "or record audio..." : "instructions here..."}`}
-          value={state.recipeText}
-          onChangeText={(text) => update({ recipeText: text })}
-          multiline
-        />
-      </View>
+          <View className="mt-6">
+            <Input
+              label="Recipe Text"
+              placeholder={`Paste your recipe ${state.inputMethod === "voice" ? "or record audio..." : "instructions here..."}`}
+              value={state.recipeText}
+              onChangeText={(text) => update({ recipeText: text })}
+              multiline
+            />
+          </View>
 
-      {state.inputMethod === "voice" && (
-        <VoiceRecorderButton
-          language={state.language === "auto" ? undefined : state.language}
-          onTranscribed={(text) =>
-            update({ recipeText: state.recipeText ? `${state.recipeText}\n${text}` : text })
-          }
-        />
+          {state.inputMethod === "voice" && (
+            <VoiceRecorderButton
+              language={state.language === "auto" ? undefined : state.language}
+              onTranscribed={(text) =>
+                update({ recipeText: state.recipeText ? `${state.recipeText}\n${text}` : text })
+              }
+            />
+          )}
+
+          <Button className="mt-6" onPress={handleStructure} loading={loading}>
+            {loading ? "Structuring..." : "Structure with AI"}
+          </Button>
+
+          <Text className="mt-8 text-xs text-neutral-500 dark:text-neutral-400">
+            Our AI will analyze your recipe and organize it into ingredients, steps, timing, and more.
+          </Text>
+        </>
       )}
-
-      <Button className="mt-6" onPress={handleStructure} loading={loading}>
-        {loading ? "Structuring..." : "Structure with AI"}
-      </Button>
-
-      <Text className="mt-8 text-xs text-neutral-500 dark:text-neutral-400">
-        Our AI will analyze your recipe and organize it into ingredients, steps, timing, and more.
-      </Text>
     </ScreenContainer>
   );
 }

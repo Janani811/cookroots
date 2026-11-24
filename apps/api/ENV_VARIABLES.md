@@ -24,6 +24,16 @@
   1. Sign up free at https://cloudinary.com (no card required)
   2. Copy Cloud Name, API Key, and API Secret from your dashboard
 
+### `JWT_SECRET`
+- **Description**: Secret key used to sign and verify auth JWTs. **There is no fallback/default** — the app throws on startup if this is unset, by design. (It used to silently fall back to a hardcoded string baked into the source; that was an auth-bypass risk since anyone with the code could forge a valid token for any user in an environment that forgot to set this.)
+- **How to get**: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
+- **Important**: use a different value per environment, and never reuse the one in this repo's local `.env`/`.env.example` for staging or production.
+
+### `JWT_EXPIRES_IN`
+- **Description**: JWT token expiration time, passed straight to `@nestjs/jwt`'s `signOptions.expiresIn`
+- **Default**: `7d` if unset
+- **Options**: `24h`, `7d`, `30d`, etc.
+
 ## Required for Development
 
 ### `CORS_ORIGIN`
@@ -46,15 +56,11 @@
 
 ## Optional Variables (Nice to Have)
 
-### `JWT_SECRET`
-- **Description**: Secret key for JWT token signing
-- **When needed**: When implementing token-based auth
-- **Example**: Generate with: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
-
-### `JWT_EXPIRES_IN`
-- **Description**: JWT token expiration time
-- **Default**: `7d`
-- **Options**: `24h`, `7d`, `30d`, etc.
+### `RATE_LIMIT_WINDOW`, `RATE_LIMIT_MAX_REQUESTS`
+- **Description**: Configures the general in-memory, per-IP rate limiter applied to all `/api` routes (see `apps/api/src/common/middlewares/rate-limit.middleware.ts`, wired in `bootstrap.ts`)
+- **Default**: 15-minute window, 300 requests per IP per window
+- **Note**: separately, the `auth/login`, `signup`, `forgot-password`, and `reset-password` routes have their own stricter limiter (10 requests / 15 min per IP) that isn't configurable via env — it's intentionally tight to slow down credential-stuffing/brute-force attempts
+- **Caveat**: this limiter is in-memory per server process. On a single long-running server it works as expected; on serverless (e.g. Vercel, where this API deploys) each warm instance enforces its own separate window, so it's a real but partial backstop, not a hard multi-instance guarantee. For that, move it to a shared store (Redis) later.
 
 ### `COOKIE_DOMAIN`
 - **Description**: Domain attribute for the httpOnly auth cookie the web app uses to authenticate (`login`/`signup` set it, `logout` clears it; the mobile app is unaffected — it still sends a `Bearer` token since it has no cookie jar)
@@ -95,6 +101,7 @@ DB_NAME=cookroots
 DB_USER=postgres
 DB_PASSWORD=password
 GEMINI_API_KEY=your-gemini-key-here
+JWT_SECRET=your-generated-secret-here
 CORS_ORIGIN=http://localhost:3000
 PORT=4000
 NODE_ENV=development
@@ -116,7 +123,7 @@ Should see: `🚀 Server running on http://localhost:4000`
 - [ ] Create PostgreSQL database
 - [ ] Get Gemini API key
 - [ ] Create `apps/api/.env` from `.env.example`
-- [ ] Fill in `DB_HOST`/`DB_PORT`/`DB_NAME`/`DB_USER`/`DB_PASSWORD` and `GEMINI_API_KEY`
+- [ ] Fill in `DB_HOST`/`DB_PORT`/`DB_NAME`/`DB_USER`/`DB_PASSWORD`, `GEMINI_API_KEY`, and `JWT_SECRET`
 - [ ] Test with `pnpm dev`
 
 ---
@@ -159,6 +166,7 @@ DB_NAME=cookroots
 DB_USER=postgres
 DB_PASSWORD=password
 GEMINI_API_KEY=your-gemini-test-key
+JWT_SECRET=your-dev-secret-here
 CORS_ORIGIN=http://localhost:3000,http://localhost:3001
 NODE_ENV=development
 PORT=4000
@@ -172,10 +180,10 @@ DB_NAME=cookroots
 DB_USER=user
 DB_PASSWORD=secure
 GEMINI_API_KEY=your-gemini-prod-key
+JWT_SECRET=your-unique-production-secret
 CORS_ORIGIN=https://cookroots.com,https://www.cookroots.com
 NODE_ENV=production
 PORT=4000
-JWT_SECRET=your-secret-key
 ```
 
 ### Staging (.env.staging)
@@ -186,6 +194,7 @@ DB_NAME=cookroots
 DB_USER=user
 DB_PASSWORD=password
 GEMINI_API_KEY=your-gemini-staging-key
+JWT_SECRET=your-unique-staging-secret
 CORS_ORIGIN=https://staging.cookroots.com
 NODE_ENV=staging
 PORT=4000
