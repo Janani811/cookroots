@@ -62,6 +62,11 @@
 - **Note**: separately, the `auth/login`, `signup`, `forgot-password`, and `reset-password` routes have their own stricter limiter (10 requests / 15 min per IP) that isn't configurable via env — it's intentionally tight to slow down credential-stuffing/brute-force attempts
 - **Caveat**: this limiter is in-memory per server process. On a single long-running server it works as expected; on serverless (e.g. Vercel, where this API deploys) each warm instance enforces its own separate window, so it's a real but partial backstop, not a hard multi-instance guarantee. For that, move it to a shared store (Redis) later.
 
+### `AI_RATE_LIMIT_MAX_REQUESTS`
+- **Description**: Extra per-IP limit on `/api/ai/*` routes (structure, improve, polish-step, transcribe, etc.), which call Gemini and cost money. Applied on top of the general limiter. All AI routes also require login.
+- **Default**: 40 requests per IP per 15 minutes
+- **Caveat**: same in-memory/per-instance caveat as above.
+
 ### `COOKIE_DOMAIN`
 - **Description**: Domain attribute for the httpOnly auth cookie the web app uses to authenticate (`login`/`signup` set it, `logout` clears it; the mobile app is unaffected — it still sends a `Bearer` token since it has no cookie jar)
 - **When needed**: Only in production, when the web app and API live on different subdomains of the same site (e.g. `app.cookroots.com` and `api.cookroots.com`) — set it to the shared parent domain (`.cookroots.com`) so the cookie reaches both

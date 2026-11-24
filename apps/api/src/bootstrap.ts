@@ -50,6 +50,17 @@ export async function createApp(): Promise<NestExpressApplication> {
     app.use(path, authLimiter);
   }
 
+  // AI routes call Gemini (paid, slow), so they get their own tighter budget
+  // on top of the global one. Configurable via AI_RATE_LIMIT_MAX_REQUESTS.
+  app.use(
+    '/api/ai',
+    createRateLimiter({
+      windowMs: 15 * 60 * 1000,
+      max: Number(process.env.AI_RATE_LIMIT_MAX_REQUESTS ?? 40),
+      message: 'Too many AI requests. Please wait a few minutes and try again.',
+    }),
+  );
+
   app.setGlobalPrefix('api', { exclude: ['/'] });
   app.useGlobalPipes(
     new ValidationPipe({

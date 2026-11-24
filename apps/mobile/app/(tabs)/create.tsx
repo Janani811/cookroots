@@ -1,12 +1,13 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { ActivityIndicator, Text, View } from "react-native";
 import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
 import { Input } from "@/components/ui/Input";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
 import { VoiceRecorderButton } from "@/components/VoiceRecorderButton";
 import { api } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
 import { useCreateRecipe } from "@/lib/create-recipe-context";
 
 const LANGUAGES = [
@@ -18,6 +19,7 @@ const LANGUAGES = [
 
 export default function CreateInputScreen() {
   const { state, update, resetRecipeFields } = useCreateRecipe();
+  const { user, loading: authLoading } = useAuth();
   const [loading, setLoading] = useState(false);
 
   async function handleStructure() {
@@ -49,6 +51,28 @@ export default function CreateInputScreen() {
   function handleManualEntry() {
     resetRecipeFields();
     router.push("/create/preview");
+  }
+
+  if (authLoading) {
+    return (
+      <ScreenContainer>
+        <ActivityIndicator className="mt-10" />
+      </ScreenContainer>
+    );
+  }
+
+  if (!user) {
+    return (
+      <ScreenContainer>
+        <Text className="text-2xl font-bold text-neutral-900 dark:text-neutral-50">Create Recipe</Text>
+        <Text className="mt-2 text-neutral-600 dark:text-neutral-400">
+          Log in to share your recipes with the community.
+        </Text>
+        <Button className="mt-6" onPress={() => router.push("/(auth)/login")}>
+          Log in
+        </Button>
+      </ScreenContainer>
+    );
   }
 
   return (
