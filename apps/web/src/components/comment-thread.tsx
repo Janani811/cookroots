@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { sizedImage } from "@/lib/images";
 import Link from "next/link";
 import { Heart, MessageCircle, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -53,7 +54,7 @@ function Avatar({ name, image, small }: { name: string; image?: string | null; s
   const size = small ? "h-7 w-7 text-xs" : "h-9 w-9 text-sm";
   if (image) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={image} alt="" className={cn(size, "shrink-0 rounded-full object-cover")} />;
+    return <img src={sizedImage(image, "avatar")} alt="" className={cn(size, "shrink-0 rounded-full object-cover")} />;
   }
   return (
     <div

@@ -96,6 +96,22 @@
     "sendResetLink": "Send reset link",
     "backToLogin": "Back to log in"
   },
+  "verifyEmail": {
+    "verifying": "Verifying your email…",
+    "successTitle": "Email verified",
+    "successDescription": "Thanks for confirming! You can now share recipes, comments and photos.",
+    "shareRecipe": "Share a recipe",
+    "failedTitle": "This link didn't work",
+    "failedDescription": "The verification link is invalid or has expired.",
+    "requestNewLink": "Request a new link",
+    "logInToResend": "Log in to get a new link",
+    "bannerText": "Please verify your email ({{email}}) to post recipes, comments and photos.",
+    "resend": "Resend email",
+    "sending": "Sending…",
+    "resendFailed": "Couldn't send the email. Try again in a moment.",
+    "openDevLink": "Open verification link",
+    "checkInboxToast": "Welcome! Check {{email}} for a link to verify your account."
+  },
   "resetPassword": {
     "title": "Reset your password",
     "subtitle": "Choose a new password for your account.",
@@ -147,7 +163,7 @@
   },
   "recipesList": {
     "exploreRecipes": "Explore Recipes",
-    "searchPlaceholder": "Search recipes by title or description...",
+    "searchPlaceholder": "Search by recipe, ingredient or tag…",
     "allDifficulties": "All Difficulties",
     "easy": "Easy",
     "medium": "Medium",
@@ -293,6 +309,10 @@
     "fat": "Fat",
     "recipeBy": "Recipe by",
     "rateThisRecipe": "Rate this recipe",
+    "ratingsTitle": "Ratings",
+    "ratingsCount": "{{count}} ratings",
+    "noRatingsYet": "No ratings yet",
+    "yourRating": "Your rating",
     "startCookingMode": "Start Cooking Mode",
     "addToGroceryList": "Add to Grocery List",
     "addToGroceryListDialogTitle": "Add to grocery list",

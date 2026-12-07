@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { sizedImage } from "@/lib/images";
 import { Trash2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { TriedPost } from "@/lib/api";
@@ -32,7 +33,7 @@ export function TriedGallery({
                 {post.imageUrl && (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
-                    src={post.imageUrl}
+                    src={sizedImage(post.imageUrl, "gallery")}
                     alt={t("recipeDetail.triedPhotoAlt", {
                       name: post.user.name || t("recipeDetail.anonymous"),
                     })}

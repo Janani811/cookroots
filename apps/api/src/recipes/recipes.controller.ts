@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import { CurrentUser } from '../common/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { VerifiedEmailGuard } from '../auth/verified-email.guard';
 import { OptionalAuthGuard } from '../auth/optional-auth.guard';
 import {
   CreateRecipeDto,
@@ -27,7 +28,7 @@ export class RecipesController {
   constructor(private readonly recipesService: RecipesService) {}
 
   @Post()
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, VerifiedEmailGuard)
   create(@Body() dto: CreateRecipeDto, @CurrentUser() userId: string) {
     return this.recipesService.create(dto, userId);
   }

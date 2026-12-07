@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { sizedImage } from "@/lib/images";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -124,6 +125,7 @@ export function RecipeDetail() {
       const data = await api.getRecipe(id);
       setRecipe(data);
       setLiked(!!data.likedByViewer);
+      setMyRating(data.viewerRating ?? 0);
       setError("");
     } catch (err) {
       setError(err instanceof Error ? err.message : t("recipeDetail.loadFailed"));
@@ -355,7 +357,12 @@ export function RecipeDetail() {
     setMyRating(rating);
     setSubmittingRating(true);
     try {
-      await api.rateRecipe(id, rating);
+      const stats = await api.rateRecipe(id, rating);
+      setRecipe((prev: any) => ({
+        ...prev,
+        averageRating: stats.averageRating,
+        ratingsCount: stats.ratingsCount,
+      }));
       toast.success(t("recipeDetail.ratingThanks"));
     } catch (err) {
       setMyRating(previous);
@@ -492,7 +499,7 @@ export function RecipeDetail() {
         {recipe.imageUrl && (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={recipe.imageUrl}
+            src={sizedImage(recipe.imageUrl, "hero")}
             alt={recipe.title}
             className="w-full aspect-video object-cover rounded-xl mb-6"
           />
@@ -849,16 +856,35 @@ export function RecipeDetail() {
               </Card>
             )}
 
-            {!isOwner && (
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-base">{t("recipeDetail.rateThisRecipe")}</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <StarRating value={myRating} onChange={handleRate} disabled={submittingRating} />
-                </CardContent>
-              </Card>
-            )}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">
+                  {isOwner ? t("recipeDetail.ratingsTitle") : t("recipeDetail.rateThisRecipe")}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {recipe.ratingsCount > 0 ? (
+                  <p className="flex items-baseline gap-2">
+                    <span className="text-2xl font-bold">⭐ {recipe.averageRating.toFixed(1)}</span>
+                    <span className="text-sm text-muted-foreground">
+                      {t("recipeDetail.ratingsCount", { count: recipe.ratingsCount })}
+                    </span>
+                  </p>
+                ) : (
+                  <p className="text-sm text-muted-foreground">{t("recipeDetail.noRatingsYet")}</p>
+                )}
+                {!isOwner && (
+                  <div>
+                    {myRating > 0 && (
+                      <p className="mb-1 text-xs text-muted-foreground">
+                        {t("recipeDetail.yourRating")}
+                      </p>
+                    )}
+                    <StarRating value={myRating} onChange={handleRate} disabled={submittingRating} />
+                  </div>
+                )}
+              </CardContent>
+            </Card>
 
             <Link
               href={`/recipes/${id}/cook`}

@@ -1,64 +1,90 @@
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
+import { FadeIn, FadeOut } from "react-native-reanimated";
+import { AnimatedView } from "@/components/ui/animated";
+import { Icon } from "@/components/ui/Icon";
+import { Text } from "@/components/ui/Text";
+import { cn } from "@/lib/cn";
 import type { ReactionSummary } from "@/lib/api";
 
 export const REACTION_EMOJIS = ["❤️", "😋", "🔥", "👏", "😍", "🤤"] as const;
 
+/** Reaction pills (user content, so emoji are the point here) plus an add-reaction picker. */
 export function EmojiReactions({
   reactions,
   onToggle,
+  className,
 }: {
   reactions: ReactionSummary[];
   onToggle: (emoji: string, reactedByViewer: boolean) => void;
+  className?: string;
 }) {
   const [pickerOpen, setPickerOpen] = useState(false);
 
   return (
-    <View className="mt-2">
-      <View className="flex-row flex-wrap items-center gap-2">
+    <View className={cn("mt-2", className)}>
+      <View className="flex-row flex-wrap items-center gap-1.5">
         {reactions
           .filter((r) => r.count > 0)
           .map((r) => (
             <Pressable
               key={r.emoji}
               onPress={() => onToggle(r.emoji, r.reactedByViewer)}
-              className={`flex-row items-center gap-1 rounded-full border px-2.5 py-1 ${
-                r.reactedByViewer ? "border-primary bg-primary-100 dark:bg-primary-900" : "border-neutral-300 dark:border-neutral-700"
-              }`}
+              accessibilityRole="button"
+              accessibilityState={{ selected: r.reactedByViewer }}
+              accessibilityLabel={`${r.emoji} ${r.count}${r.reactedByViewer ? ", you reacted" : ""}`}
+              className={cn(
+                "h-8 flex-row items-center gap-1 rounded-full px-2.5",
+                r.reactedByViewer ? "border border-primary bg-primary-soft" : "bg-sunken"
+              )}
             >
-              <Text className="text-xs">{r.emoji}</Text>
-              <Text className="text-xs text-neutral-700 dark:text-neutral-300">{r.count}</Text>
+              <Text variant="raw" tone="none" className="text-[13px] leading-[17px]">
+                {r.emoji}
+              </Text>
+              <Text variant="caption" tone={r.reactedByViewer ? "primary" : "soft"}>
+                {String(r.count)}
+              </Text>
             </Pressable>
           ))}
 
         <Pressable
           onPress={() => setPickerOpen((v) => !v)}
-          className="h-7 w-7 items-center justify-center rounded-full border border-dashed border-neutral-300 dark:border-neutral-700"
+          accessibilityRole="button"
+          accessibilityLabel="Add a reaction"
+          accessibilityState={{ expanded: pickerOpen }}
+          hitSlop={4}
+          className={cn("h-8 w-10 items-center justify-center rounded-full", pickerOpen ? "bg-primary-soft" : "bg-sunken")}
         >
-          <Text className="text-xs text-neutral-500 dark:text-neutral-400">+</Text>
+          <Icon name="happy-outline" size={17} color={pickerOpen ? "primary" : "muted"} />
         </Pressable>
       </View>
 
       {pickerOpen && (
-        <View className="mt-2 flex-row flex-wrap gap-1 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 p-2">
+        <AnimatedView
+          entering={FadeIn.duration(150)}
+          exiting={FadeOut.duration(120)}
+          className="mt-2 flex-row self-start rounded-full bg-elevated px-1.5 py-1 shadow-md shadow-black/10"
+        >
           {REACTION_EMOJIS.map((emoji) => {
             const existing = reactions.find((r) => r.emoji === emoji);
             return (
               <Pressable
                 key={emoji}
+                accessibilityRole="button"
+                accessibilityLabel={`React ${emoji}`}
                 onPress={() => {
                   onToggle(emoji, existing?.reactedByViewer ?? false);
                   setPickerOpen(false);
                 }}
-                className={`h-9 w-9 items-center justify-center rounded-md ${
-                  existing?.reactedByViewer ? "bg-primary-100 dark:bg-primary-900" : ""
-                }`}
+                className={cn("h-10 w-10 items-center justify-center rounded-full", existing?.reactedByViewer && "bg-primary-soft")}
               >
-                <Text className="text-lg">{emoji}</Text>
+                <Text variant="raw" tone="none" className="text-[22px] leading-[28px]">
+                  {emoji}
+                </Text>
               </Pressable>
             );
           })}
-        </View>
+        </AnimatedView>
       )}
     </View>
   );

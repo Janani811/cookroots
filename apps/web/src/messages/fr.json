@@ -96,6 +96,22 @@
     "sendResetLink": "Envoyer le lien de réinitialisation",
     "backToLogin": "Retour à la connexion"
   },
+  "verifyEmail": {
+    "verifying": "Vérification de votre e-mail…",
+    "successTitle": "E-mail vérifié",
+    "successDescription": "Merci de votre confirmation ! Vous pouvez maintenant partager recettes, commentaires et photos.",
+    "shareRecipe": "Partager une recette",
+    "failedTitle": "Ce lien n'a pas fonctionné",
+    "failedDescription": "Le lien de vérification est invalide ou a expiré.",
+    "requestNewLink": "Demander un nouveau lien",
+    "logInToResend": "Connectez-vous pour recevoir un nouveau lien",
+    "bannerText": "Vérifiez votre e-mail ({{email}}) pour publier des recettes, commentaires et photos.",
+    "resend": "Renvoyer l'e-mail",
+    "sending": "Envoi…",
+    "resendFailed": "Impossible d'envoyer l'e-mail. Réessayez dans un instant.",
+    "openDevLink": "Ouvrir le lien de vérification",
+    "checkInboxToast": "Bienvenue ! Consultez {{email}} pour le lien de vérification."
+  },
   "resetPassword": {
     "title": "Réinitialisez votre mot de passe",
     "subtitle": "Choisissez un nouveau mot de passe pour votre compte.",
@@ -147,7 +163,7 @@
   },
   "recipesList": {
     "exploreRecipes": "Explorer les recettes",
-    "searchPlaceholder": "Rechercher des recettes par titre ou description...",
+    "searchPlaceholder": "Rechercher par recette, ingrédient ou étiquette…",
     "allDifficulties": "Toutes les difficultés",
     "easy": "Facile",
     "medium": "Moyen",
@@ -293,6 +309,10 @@
     "fat": "Lipides",
     "recipeBy": "Recette par",
     "rateThisRecipe": "Notez cette recette",
+    "ratingsTitle": "Notes",
+    "ratingsCount": "{{count}} notes",
+    "noRatingsYet": "Pas encore de note",
+    "yourRating": "Votre note",
     "startCookingMode": "Démarrer le mode cuisine",
     "addToGroceryList": "Ajouter à la liste de courses",
     "addToGroceryListDialogTitle": "Ajouter à la liste de courses",

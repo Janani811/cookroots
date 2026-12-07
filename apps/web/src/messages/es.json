@@ -96,6 +96,22 @@
     "sendResetLink": "Enviar enlace de restablecimiento",
     "backToLogin": "Volver a iniciar sesión"
   },
+  "verifyEmail": {
+    "verifying": "Verificando tu correo…",
+    "successTitle": "Correo verificado",
+    "successDescription": "¡Gracias por confirmar! Ya puedes compartir recetas, comentarios y fotos.",
+    "shareRecipe": "Compartir una receta",
+    "failedTitle": "Este enlace no funcionó",
+    "failedDescription": "El enlace de verificación no es válido o ha caducado.",
+    "requestNewLink": "Pedir un enlace nuevo",
+    "logInToResend": "Inicia sesión para pedir un enlace nuevo",
+    "bannerText": "Verifica tu correo ({{email}}) para publicar recetas, comentarios y fotos.",
+    "resend": "Reenviar correo",
+    "sending": "Enviando…",
+    "resendFailed": "No se pudo enviar el correo. Inténtalo de nuevo en un momento.",
+    "openDevLink": "Abrir enlace de verificación",
+    "checkInboxToast": "¡Bienvenido! Revisa {{email}} para encontrar el enlace de verificación."
+  },
   "resetPassword": {
     "title": "Restablece tu contraseña",
     "subtitle": "Elige una nueva contraseña para tu cuenta.",
@@ -147,7 +163,7 @@
   },
   "recipesList": {
     "exploreRecipes": "Explorar recetas",
-    "searchPlaceholder": "Busca recetas por título o descripción...",
+    "searchPlaceholder": "Busca por receta, ingrediente o etiqueta…",
     "allDifficulties": "Todas las dificultades",
     "easy": "Fácil",
     "medium": "Media",
@@ -293,6 +309,10 @@
     "fat": "Grasa",
     "recipeBy": "Receta de",
     "rateThisRecipe": "Califica esta receta",
+    "ratingsTitle": "Valoraciones",
+    "ratingsCount": "{{count}} valoraciones",
+    "noRatingsYet": "Aún sin valoraciones",
+    "yourRating": "Tu valoración",
     "startCookingMode": "Iniciar modo de cocina",
     "addToGroceryList": "Añadir a la lista de compras",
     "addToGroceryListDialogTitle": "Añadir a la lista de compras",

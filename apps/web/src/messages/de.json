@@ -96,6 +96,22 @@
     "sendResetLink": "Link zum Zurücksetzen senden",
     "backToLogin": "Zurück zur Anmeldung"
   },
+  "verifyEmail": {
+    "verifying": "E-Mail wird bestätigt…",
+    "successTitle": "E-Mail bestätigt",
+    "successDescription": "Danke für die Bestätigung! Du kannst jetzt Rezepte, Kommentare und Fotos teilen.",
+    "shareRecipe": "Rezept teilen",
+    "failedTitle": "Dieser Link hat nicht funktioniert",
+    "failedDescription": "Der Bestätigungslink ist ungültig oder abgelaufen.",
+    "requestNewLink": "Neuen Link anfordern",
+    "logInToResend": "Melde dich an, um einen neuen Link zu erhalten",
+    "bannerText": "Bitte bestätige deine E-Mail ({{email}}), um Rezepte, Kommentare und Fotos zu posten.",
+    "resend": "E-Mail erneut senden",
+    "sending": "Wird gesendet…",
+    "resendFailed": "E-Mail konnte nicht gesendet werden. Versuche es gleich noch einmal.",
+    "openDevLink": "Bestätigungslink öffnen",
+    "checkInboxToast": "Willkommen! Prüfe {{email}} auf den Bestätigungslink."
+  },
   "resetPassword": {
     "title": "Passwort zurücksetzen",
     "subtitle": "Wähle ein neues Passwort für dein Konto.",
@@ -147,7 +163,7 @@
   },
   "recipesList": {
     "exploreRecipes": "Rezepte entdecken",
-    "searchPlaceholder": "Rezepte nach Titel oder Beschreibung suchen...",
+    "searchPlaceholder": "Nach Rezept, Zutat oder Tag suchen…",
     "allDifficulties": "Alle Schwierigkeitsgrade",
     "easy": "Einfach",
     "medium": "Mittel",
@@ -293,6 +309,10 @@
     "fat": "Fett",
     "recipeBy": "Rezept von",
     "rateThisRecipe": "Bewerte dieses Rezept",
+    "ratingsTitle": "Bewertungen",
+    "ratingsCount": "{{count}} Bewertungen",
+    "noRatingsYet": "Noch keine Bewertungen",
+    "yourRating": "Deine Bewertung",
     "startCookingMode": "Kochmodus starten",
     "addToGroceryList": "Zur Einkaufsliste hinzufügen",
     "addToGroceryListDialogTitle": "Zur Einkaufsliste hinzufügen",

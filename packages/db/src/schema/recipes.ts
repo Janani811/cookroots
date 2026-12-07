@@ -1,4 +1,5 @@
 import {
+  index,
   integer,
   pgEnum,
   pgTable,
@@ -41,7 +42,15 @@ export const recipes = pgTable("recipes", {
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
-});
+}, (table) => [
+  // Browse feed: public + published, newest first (and paging).
+  index("recipes_feed_idx").on(table.visibility, table.status, table.createdAt),
+  // A user's own recipes (dashboard, profile).
+  index("recipes_created_by_idx").on(table.createdBy),
+  // Trigram indexes for search (ILIKE '%term%'); need the pg_trgm extension.
+  index("recipes_title_trgm_idx").using("gin", table.title.op("gin_trgm_ops")),
+  index("recipes_description_trgm_idx").using("gin", table.description.op("gin_trgm_ops")),
+]);
 
 export const ingredients = pgTable("ingredients", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -51,7 +60,11 @@ export const ingredients = pgTable("ingredients", {
   name: text("name").notNull(),
   quantity: text("quantity").notNull(),
   normalizedName: text("normalized_name"),
-});
+}, (table) => [
+  index("ingredients_recipe_id_idx").on(table.recipeId),
+  // Search by ingredient ("paneer" finds recipes that only list it here).
+  index("ingredients_name_trgm_idx").using("gin", table.name.op("gin_trgm_ops")),
+]);
 
 export const steps = pgTable("steps", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -61,7 +74,7 @@ export const steps = pgTable("steps", {
   stepNumber: integer("step_number").notNull(),
   instructionText: text("instruction_text").notNull(),
   audioUrl: text("audio_url"),
-});
+}, (table) => [index("steps_recipe_id_step_idx").on(table.recipeId, table.stepNumber)]);
 
 export const mediaTypeEnum = pgEnum("media_type", ["audio", "image", "video"]);
 
@@ -75,4 +88,4 @@ export const media = pgTable("media", {
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
-});
+}, (table) => [index("media_recipe_id_type_idx").on(table.recipeId, table.type)]);

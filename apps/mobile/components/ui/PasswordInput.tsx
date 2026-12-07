@@ -1,34 +1,45 @@
-import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { useState } from "react";
-import { Pressable, Text, TextInput, TextInputProps, View } from "react-native";
+import { forwardRef, useState } from "react";
+import { Pressable, type TextInput } from "react-native";
+import { FadeIn } from "react-native-reanimated";
+import { AnimatedView } from "@/components/ui/animated";
+import { Icon } from "@/components/ui/Icon";
+import { Input, type InputProps } from "@/components/ui/Input";
 
-interface PasswordInputProps extends Omit<TextInputProps, "secureTextEntry"> {
-  label?: string;
-}
-
-export function PasswordInput({ label, className, ...props }: PasswordInputProps & { className?: string }) {
+/** Secure field with a 44pt show/hide toggle whose eye icon cross-fades. */
+export const PasswordInput = forwardRef<
+  TextInput,
+  Omit<InputProps, "secureTextEntry" | "trailing">
+>(function PasswordInput(props, ref) {
   const [visible, setVisible] = useState(false);
-
   return (
-    <View>
-      {label ? <Text className="mb-2 text-sm font-medium text-neutral-700 dark:text-neutral-300">{label}</Text> : null}
-      <View className="relative justify-center">
-        <TextInput
-          placeholderTextColor="#9CA3AF"
-          secureTextEntry={!visible}
-          autoCapitalize="none"
-          className={`rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 px-3 py-2.5 pr-11 text-neutral-900 dark:text-neutral-100 ${className ?? ""}`}
-          {...props}
-        />
+    <Input
+      ref={ref}
+      icon="lock-closed-outline"
+      secureTextEntry={!visible}
+      autoCapitalize="none"
+      autoCorrect={false}
+      spellCheck={false}
+      trailing={
         <Pressable
           onPress={() => setVisible((v) => !v)}
-          hitSlop={8}
-          className="absolute right-3"
+          accessibilityRole="button"
           accessibilityLabel={visible ? "Hide password" : "Show password"}
+          accessibilityState={{ checked: visible }}
+          className="-mr-2 ml-1 h-11 w-11 items-center justify-center rounded-full active:bg-sunken"
         >
-          <MaterialCommunityIcons name={visible ? "eye-off-outline" : "eye-outline"} size={20} color="#9CA3AF" />
+          <AnimatedView
+            key={visible ? "hide" : "show"}
+            entering={FadeIn.duration(150)}
+          >
+            <Icon
+              name={visible ? "eye-off-outline" : "eye-outline"}
+              size={20}
+              color="muted"
+            />
+          </AnimatedView>
         </Pressable>
-      </View>
-    </View>
+      }
+      {...props}
+    />
   );
-}
+});

@@ -1,27 +1,33 @@
-import { useEffect, useRef } from "react";
-import { Animated, type ViewStyle } from "react-native";
+import { useEffect } from "react";
+import type { DimensionValue, ViewStyle } from "react-native";
+import { useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
+import { AnimatedView } from "@/components/ui/animated";
+import { cn } from "@/lib/cn";
 
-/** Gently pulsing placeholder block shown while content loads. */
-export function Skeleton({ className, style }: { className?: string; style?: ViewStyle }) {
-  const opacity = useRef(new Animated.Value(0.5)).current;
+/** Gently breathing placeholder block shown while content loads. */
+export function Skeleton({
+  className,
+  style,
+  width,
+}: {
+  className?: string;
+  style?: ViewStyle;
+  width?: DimensionValue;
+}) {
+  const opacity = useSharedValue(0.55);
 
   useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(opacity, { toValue: 1, duration: 700, useNativeDriver: true }),
-        Animated.timing(opacity, { toValue: 0.5, duration: 700, useNativeDriver: true }),
-      ])
-    );
-    loop.start();
-    return () => loop.stop();
+    opacity.value = withRepeat(withTiming(1, { duration: 850 }), -1, true);
   }, [opacity]);
 
+  const animated = useAnimatedStyle(() => ({ opacity: opacity.value }));
+
   return (
-    <Animated.View
+    <AnimatedView
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      className={`rounded-md bg-neutral-200 dark:bg-neutral-800 ${className ?? ""}`}
-      style={[{ opacity }, style]}
+      className={cn("rounded-lg bg-sunken", className)}
+      style={[width !== undefined ? { width } : null, style, animated]}
     />
   );
 }

@@ -1,7 +1,10 @@
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { REACTION_EMOJIS } from "@/components/EmojiReactions";
+import { Icon } from "@/components/ui/Icon";
+import { Text } from "@/components/ui/Text";
 
+/** Inserts an emoji into a text field. Renders the icon toggle and, when open, a row of emoji. */
 export function EmojiPickerButton({ onSelect }: { onSelect: (emoji: string) => void }) {
   const [open, setOpen] = useState(false);
 
@@ -9,24 +12,31 @@ export function EmojiPickerButton({ onSelect }: { onSelect: (emoji: string) => v
     <View>
       <Pressable
         onPress={() => setOpen((v) => !v)}
-        accessibilityLabel="Add emoji"
-        className="size-9 items-center justify-center rounded-md"
+        accessibilityRole="button"
+        accessibilityLabel="Insert emoji"
+        accessibilityState={{ expanded: open }}
+        hitSlop={6}
+        className="h-9 w-9 items-center justify-center rounded-full"
       >
-        <Text className="text-lg">🙂</Text>
+        <Icon name="happy-outline" size={20} color={open ? "primary" : "muted"} />
       </Pressable>
 
       {open && (
-        <View className="mt-1 flex-row flex-wrap gap-1 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 p-2">
+        <View className="absolute bottom-11 right-0 z-10 flex-row rounded-full bg-elevated px-1.5 py-1 shadow-md shadow-black/15">
           {REACTION_EMOJIS.map((emoji) => (
             <Pressable
               key={emoji}
+              accessibilityRole="button"
+              accessibilityLabel={`Insert ${emoji}`}
               onPress={() => {
                 onSelect(emoji);
                 setOpen(false);
               }}
-              className="size-9 items-center justify-center rounded-md"
+              className="h-10 w-10 items-center justify-center rounded-full"
             >
-              <Text className="text-lg">{emoji}</Text>
+              <Text variant="raw" tone="none" className="text-[22px] leading-[28px]">
+                {emoji}
+              </Text>
             </Pressable>
           ))}
         </View>

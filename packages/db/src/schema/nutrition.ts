@@ -1,4 +1,4 @@
-import { integer, pgEnum, pgTable, uuid } from "drizzle-orm/pg-core";
+import { index, integer, pgEnum, pgTable, uuid } from "drizzle-orm/pg-core";
 import { recipes } from "./recipes";
 
 export const healthBadgeEnum = pgEnum("health_badge", [
@@ -27,4 +27,4 @@ export const recipeBadges = pgTable("recipe_badges", {
     .notNull()
     .references(() => recipes.id, { onDelete: "cascade" }),
   badge: healthBadgeEnum("badge").notNull(),
-});
+}, (table) => [index("recipe_badges_recipe_id_idx").on(table.recipeId)]);

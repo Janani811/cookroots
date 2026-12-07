@@ -48,6 +48,8 @@ export type User = {
   website?: string | null;
   instagram?: string | null;
   dietaryPreferences?: string[] | null;
+  /** False until the user clicks the link in their verification email. */
+  emailVerified?: boolean;
 };
 
 /** What GET /auth/users/:id returns — like `User` but never includes `email` (that route is public/unauthenticated). */
@@ -138,6 +140,20 @@ export const api = {
 
   async logout() {
     return request<{ message: string }>("/auth/logout", { method: "POST" });
+  },
+
+  async verifyEmail(token: string) {
+    return request<{ message: string }>("/auth/verify-email", {
+      method: "POST",
+      data: { token },
+    });
+  },
+
+  async resendVerification() {
+    return request<{ message: string; alreadyVerified?: boolean; devVerifyUrl?: string }>(
+      "/auth/resend-verification",
+      { method: "POST" }
+    );
   },
 
   async forgotPassword(email: string) {
@@ -421,10 +437,10 @@ export const api = {
 
   // Ratings & tried-it
   async rateRecipe(recipeId: string, rating: number) {
-    return request<any>(`/recipes/${recipeId}/ratings`, {
-      method: "POST",
-      data: { rating },
-    });
+    return request<{ rating: number; averageRating: number; ratingsCount: number }>(
+      `/recipes/${recipeId}/ratings`,
+      { method: "POST", data: { rating } }
+    );
   },
 
   async tryRecipe(

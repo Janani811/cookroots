@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { sizedImage } from "@/lib/images";
 import Link from "next/link";
 import {
   Card,
@@ -24,6 +25,8 @@ export type RecipeCardData = {
   ingredients?: unknown[];
   steps?: unknown[];
   likesCount?: number;
+  averageRating?: number | null;
+  ratingsCount?: number;
   tags?: string[];
   badges?: string[];
   imageUrl?: string | null;
@@ -63,7 +66,7 @@ export function RecipeCard({
         {recipe.imageUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={recipe.imageUrl}
+            src={sizedImage(recipe.imageUrl, "card")}
             alt={recipe.title}
             loading="lazy"
             className="size-full object-cover transition-transform duration-300 group-hover/card:scale-105"
@@ -124,6 +127,11 @@ export function RecipeCard({
           ) : null}
           {recipe.likesCount ? (
             <span>❤️ {t("common.likesCount", { count: recipe.likesCount })}</span>
+          ) : null}
+          {recipe.ratingsCount && recipe.averageRating ? (
+            <span title={t("recipeDetail.ratingsCount", { count: recipe.ratingsCount })}>
+              ⭐ {recipe.averageRating.toFixed(1)} ({recipe.ratingsCount})
+            </span>
           ) : null}
         </div>
 

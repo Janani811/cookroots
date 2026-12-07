@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { sizedImage } from "@/lib/images";
 import { useParams, useRouter } from "next/navigation";
 import { api, type PublicUser } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -105,7 +106,7 @@ export default function PublicProfilePage() {
             {profile.profileImage ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
-                src={profile.profileImage}
+                src={sizedImage(profile.profileImage, "avatarLarge")}
                 alt={profile.name}
                 className="h-full w-full object-cover"
               />

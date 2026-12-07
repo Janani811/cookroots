@@ -46,6 +46,8 @@ export async function createApp(): Promise<NestExpressApplication> {
     '/api/auth/signup',
     '/api/auth/forgot-password',
     '/api/auth/reset-password',
+    '/api/auth/verify-email',
+    '/api/auth/resend-verification',
   ]) {
     app.use(path, authLimiter);
   }

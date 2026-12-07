@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Bookmark, X } from "lucide-react";
 import { useSaved } from "@/lib/saved";
+import { VerifyEmailBanner } from "@/components/verify-email-banner";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
@@ -98,6 +99,7 @@ export function SiteHeader() {
           )}
         </nav>
       </div>
+      <VerifyEmailBanner />
       {targetCollection && !isSaved && (
         <div className="border-t bg-primary/10">
           <div className="mx-auto flex max-w-7xl items-center gap-3 px-6 py-2 text-sm lg:px-12">

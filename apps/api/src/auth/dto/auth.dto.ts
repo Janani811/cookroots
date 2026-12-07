@@ -73,6 +73,12 @@ export class ForgotPasswordDto {
   email!: string;
 }
 
+export class VerifyEmailDto {
+  @IsString()
+  @MinLength(16)
+  token!: string;
+}
+
 export class ResetPasswordDto {
   @IsString()
   token!: string;

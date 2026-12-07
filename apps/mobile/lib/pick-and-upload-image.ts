@@ -1,11 +1,11 @@
 import * as ImagePicker from "expo-image-picker";
 import { api, MAX_IMAGE_BYTES } from "./api";
 
+/** Picks a photo and uploads it. Resolves null if cancelled; throws a readable Error otherwise. */
 export async function pickAndUploadImage(): Promise<string | null> {
   const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
   if (!permission.granted) {
-    alert("Photo library permission is required to attach a photo.");
-    return null;
+    throw new Error("Allow photo library access in Settings to attach a photo.");
   }
 
   const result = await ImagePicker.launchImageLibraryAsync({
@@ -18,8 +18,7 @@ export async function pickAndUploadImage(): Promise<string | null> {
 
   const asset = result.assets[0];
   if (asset.fileSize && asset.fileSize > MAX_IMAGE_BYTES) {
-    alert(`Image is too large (max ${MAX_IMAGE_BYTES / (1024 * 1024)}MB). Please choose a smaller photo.`);
-    return null;
+    throw new Error(`That photo is too large (max ${MAX_IMAGE_BYTES / (1024 * 1024)} MB). Please choose a smaller one.`);
   }
 
   const filename = asset.fileName || asset.uri.split("/").pop() || "upload.jpg";

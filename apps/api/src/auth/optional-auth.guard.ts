@@ -6,15 +6,15 @@ import { extractToken, type AuthenticatedRequest } from './auth.constants';
 export class OptionalAuthGuard implements CanActivate {
   constructor(private readonly authService: AuthService) {}
 
-  canActivate(context: ExecutionContext): boolean {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const token = extractToken(request);
 
     if (token) {
       try {
-        request.userId = this.authService.verifyToken(token);
+        request.userId = await this.authService.verifyToken(token);
       } catch {
-        // Ignore invalid optional auth
+        // Invalid or revoked token on a public route: treat as logged out.
       }
     }
 

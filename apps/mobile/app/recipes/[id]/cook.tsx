@@ -1,25 +1,77 @@
+import { useKeepAwake } from "expo-keep-awake";
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useRef, useState } from "react";
 import * as Speech from "expo-speech";
-import { Text, View } from "react-native";
-import { RecipeDetailSkeleton } from "@/components/Skeletons";
-import { isNetworkError, StatusView } from "@/components/StatusView";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
+import { FadeIn, FadeInLeft, FadeInRight, FadeOut, ZoomIn } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { isNetworkError } from "@/components/StatusView";
+import { AnimatedView } from "@/components/ui/animated";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
-import { Chip } from "@/components/ui/Chip";
-import { ScreenContainer } from "@/components/ui/ScreenContainer";
+import { Icon, type IconName } from "@/components/ui/Icon";
+import { Sheet } from "@/components/ui/Modal";
+import { PressableScale } from "@/components/ui/PressableScale";
+import { Text } from "@/components/ui/Text";
 import { api } from "@/lib/api";
+import { cn } from "@/lib/cn";
+import { detectTimer, ingredientsInStep } from "@/lib/cook-timers";
+import { formatClock } from "@/lib/format";
+import { haptics } from "@/lib/haptics";
+import { useFocusedStatusBar } from "@/lib/hooks/use-status-bar";
 import { TTS_LOCALES, type RecipeLanguageCode } from "@/lib/languages";
+import { brand } from "@/lib/theme/tokens";
+import type { RecipeDetail } from "@/lib/types";
+
+type Timer = { label: string; total: number; endsAt: number | null; remaining: number; step: number; done: boolean };
+
+/** Round control on the dark cooking surface. */
+function CookControl({
+  icon,
+  label,
+  onPress,
+  active,
+  size = "md",
+  disabled,
+}: {
+  icon: IconName;
+  label: string;
+  onPress: () => void;
+  active?: boolean;
+  size?: "md" | "lg";
+  disabled?: boolean;
+}) {
+  const box = size === "lg" ? "h-[72px] w-[72px]" : "h-14 w-14";
+  return (
+    <PressableScale
+      onPress={onPress}
+      disabled={disabled}
+      scaleTo={0.9}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected: !!active, disabled: !!disabled }}
+      className={cn("items-center justify-center rounded-full", box, active ? "bg-saffron" : "bg-white/10", disabled && "opacity-40")}
+    >
+      <Icon name={icon} size={size === "lg" ? 30 : 22} color={active ? brand.forestNight : brand.cream} />
+    </PressableScale>
+  );
+}
 
 export default function CookModeScreen() {
+  useKeepAwake();
+  useFocusedStatusBar("light");
   const { id } = useLocalSearchParams<{ id: string }>();
-  const [recipe, setRecipe] = useState<any | null>(null);
+  const insets = useSafeAreaInsets();
+  const [recipe, setRecipe] = useState<RecipeDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<"network" | "notFound" | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [step, setStep] = useState(0);
+  const [direction, setDirection] = useState<1 | -1>(1);
+  const [finished, setFinished] = useState(false);
   const [autoRead, setAutoRead] = useState(false);
   const [speaking, setSpeaking] = useState(false);
+  const [ingredientsOpen, setIngredientsOpen] = useState(false);
+  const [timer, setTimer] = useState<Timer | null>(null);
   const autoReadRef = useRef(autoRead);
   autoReadRef.current = autoRead;
 
@@ -50,8 +102,33 @@ export default function CookModeScreen() {
     };
   }, []);
 
-  const steps = recipe?.steps || [];
+  // Countdown: computed from an end time so it stays accurate if ticks are late.
+  const running = !!timer?.endsAt && !timer.done;
+  useEffect(() => {
+    if (!running) return;
+    const interval = setInterval(() => {
+      setTimer((t) => (t?.endsAt ? { ...t, remaining: Math.max(0, Math.round((t.endsAt - Date.now()) / 1000)) } : t));
+    }, 500);
+    return () => clearInterval(interval);
+  }, [running]);
+
+  // Ring once when it reaches zero (side effects kept out of the state updater).
+  useEffect(() => {
+    if (timer?.endsAt && timer.remaining === 0 && !timer.done) {
+      haptics.success();
+      Speech.speak("Timer done.", { rate: 0.95 });
+      setTimer({ ...timer, endsAt: null, done: true });
+    }
+  }, [timer]);
+
+  const steps = recipe?.steps ?? [];
+  const ingredients = recipe?.ingredients ?? [];
   const current = steps[step];
+  const stepTimer = useMemo(() => (current ? detectTimer(current.instructionText) : null), [current]);
+  const stepIngredients = useMemo(
+    () => (current ? ingredientsInStep(current.instructionText, ingredients) : []),
+    [current, ingredients]
+  );
 
   function speakStep(text: string) {
     if (!text) return;
@@ -68,6 +145,8 @@ export default function CookModeScreen() {
   }
 
   function goToStep(index: number) {
+    haptics.select();
+    setDirection(index > step ? 1 : -1);
     setStep(index);
     Speech.stop();
     if (autoReadRef.current) {
@@ -76,7 +155,17 @@ export default function CookModeScreen() {
     }
   }
 
-  function handleListen() {
+  function next() {
+    if (step >= steps.length - 1) {
+      Speech.stop();
+      haptics.success();
+      setFinished(true);
+      return;
+    }
+    goToStep(step + 1);
+  }
+
+  function togglePlay() {
     if (speaking) {
       Speech.stop();
       setSpeaking(false);
@@ -85,79 +174,292 @@ export default function CookModeScreen() {
     if (current?.instructionText) speakStep(current.instructionText);
   }
 
-  if (loadError) {
-    return (
-      <View className="flex-1 bg-white dark:bg-neutral-950">
-        {loadError === "network" ? (
-          <StatusView
-            emoji="📡"
-            title="Can't reach CookRoots"
-            description="Check your connection and try again."
-            actions={[{ label: "Try again", onPress: () => setReloadKey((k) => k + 1) }]}
-          />
-        ) : (
-          <StatusView
-            emoji="🍲"
-            title="Recipe not found"
-            description="This recipe may have been deleted or made private."
-            actions={[{ label: "Browse recipes", onPress: () => router.replace("/(tabs)/browse") }]}
-          />
-        )}
+  function toggleAutoRead() {
+    haptics.select();
+    const nextValue = !autoRead;
+    setAutoRead(nextValue);
+    if (nextValue && current?.instructionText && !speaking) speakStep(current.instructionText);
+  }
+
+  function startTimer(seconds: number, label: string) {
+    haptics.impact();
+    setTimer({ label, total: seconds, remaining: seconds, endsAt: Date.now() + seconds * 1000, step, done: false });
+  }
+
+  function toggleTimerPause() {
+    setTimer((t) => {
+      if (!t || t.done) return t;
+      return t.endsAt ? { ...t, endsAt: null } : { ...t, endsAt: Date.now() + t.remaining * 1000 };
+    });
+  }
+
+  function close() {
+    Speech.stop();
+    if (router.canGoBack()) router.back();
+    else router.replace(`/recipes/${id}`);
+  }
+
+  const shell = (children: React.ReactNode) => (
+    <View className="flex-1 bg-forest-night" style={{ paddingTop: insets.top, paddingBottom: Math.max(insets.bottom, 16) }}>
+      {children}
+    </View>
+  );
+
+  if (loadError || (!loading && !recipe)) {
+    return shell(
+      <View className="flex-1 items-center justify-center px-10">
+        <Icon name={loadError === "network" ? "cloud-offline-outline" : "restaurant-outline"} size={40} color={brand.sage} />
+        <Text variant="heading" tone="cream" className="mt-4 text-center">
+          {loadError === "network" ? "Can't reach CookRoots" : "Recipe not found"}
+        </Text>
+        <Text variant="body" tone="none" className="mt-2 text-center text-cream/70">
+          {loadError === "network" ? "Check your connection and try again." : "It may have been deleted or made private."}
+        </Text>
+        <View className="mt-6 flex-row gap-3">
+          {loadError === "network" ? (
+            <Button variant="inverse" icon="refresh" onPress={() => setReloadKey((k) => k + 1)}>
+              Try again
+            </Button>
+          ) : null}
+          <Button variant="glass" onPress={close}>
+            Close
+          </Button>
+        </View>
       </View>
     );
   }
 
   if (loading || !recipe) {
-    return <RecipeDetailSkeleton />;
+    return shell(
+      <View className="flex-1 items-center justify-center">
+        <ActivityIndicator color={brand.saffron} />
+      </View>
+    );
   }
 
-  return (
-    <ScreenContainer scroll={false}>
-      <Text className="text-sm text-neutral-500 dark:text-neutral-400">Cooking mode</Text>
-      <Text className="mt-1 text-xl font-bold text-neutral-900 dark:text-neutral-50">{recipe.title}</Text>
-      <Text className="mt-4 text-sm text-neutral-500 dark:text-neutral-400">
-        Step {step + 1} of {steps.length}
-      </Text>
+  if (finished) {
+    return shell(
+      <View className="flex-1 items-center justify-center px-8">
+        <AnimatedView entering={ZoomIn.springify().damping(12)} className="h-24 w-24 items-center justify-center rounded-full bg-saffron">
+          <Icon name="checkmark" size={48} color={brand.forestNight} />
+        </AnimatedView>
+        <AnimatedView entering={FadeIn.delay(200)} className="items-center">
+          <Text variant="overline" tone="none" className="mt-8 text-saffron">
+            All steps done
+          </Text>
+          <Text variant="raw" tone="cream" className="mt-3 text-center font-serif text-[40px] leading-[46px]">
+            Bon appétit.
+          </Text>
+          <Text variant="bodyLg" tone="none" className="mt-3 text-center text-cream/75">
+            {`You cooked ${recipe.title}. Share how it turned out — a photo helps the next cook.`}
+          </Text>
+        </AnimatedView>
+        <View className="mt-10 w-full gap-3">
+          <Button variant="inverse" size="lg" fullWidth icon="camera-outline" onPress={close}>
+            Back to recipe to share
+          </Button>
+          <Button
+            variant="glass"
+            size="lg"
+            fullWidth
+            onPress={() => {
+              setFinished(false);
+              setStep(0);
+            }}
+          >
+            Start over
+          </Button>
+        </View>
+      </View>
+    );
+  }
 
-      <View className="mt-3 flex-row items-center gap-2">
-        <Chip label="🔇 Off" active={!autoRead} onPress={() => setAutoRead(false)} />
-        <Chip label="🔊 Auto-read" active={autoRead} onPress={() => setAutoRead(true)} />
+  if (steps.length === 0) {
+    return shell(
+      <View className="flex-1 items-center justify-center px-10">
+        <Text variant="heading" tone="cream" className="text-center">
+          This recipe has no steps yet.
+        </Text>
+        <Button variant="glass" className="mt-6" onPress={close}>
+          Close
+        </Button>
+      </View>
+    );
+  }
+
+  const progress = (step + 1) / steps.length;
+
+  return shell(
+    <>
+      {/* Top bar */}
+      <View className="flex-row items-center gap-3 px-4 pt-2">
+        <CookControl icon="close" label="Exit cooking mode" onPress={close} />
+        <View className="flex-1 items-center">
+          <Text variant="overline" tone="none" className="text-cream/60">
+            Cooking
+          </Text>
+          <Text variant="label" tone="cream" numberOfLines={1}>
+            {recipe.title}
+          </Text>
+        </View>
+        <CookControl icon="basket-outline" label="Show ingredients" onPress={() => setIngredientsOpen(true)} />
       </View>
 
-      <Card className="mt-4 flex-1 items-start justify-center p-6">
-        <Text className="text-6xl font-bold text-primary">{current?.stepNumber || step + 1}</Text>
-        <Text className="mt-4 text-lg leading-7 text-neutral-800 dark:text-neutral-100">
-          {current?.instructionText || "No steps"}
-        </Text>
-        <Button
-          className="mt-5"
-          variant="outline"
-          size="sm"
-          fullWidth={false}
-          onPress={handleListen}
-          disabled={!current?.instructionText}
-        >
-          {speaking ? "⏹ Stop" : "🔊 Listen"}
-        </Button>
-      </Card>
+      {/* Progress */}
+      <View className="mt-5 flex-row gap-1 px-5" accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }}>
+        {steps.length <= 24 ? (
+          steps.map((_, i) => (
+            <Pressable
+              key={i}
+              onPress={() => goToStep(i)}
+              hitSlop={{ top: 10, bottom: 10 }}
+              accessibilityRole="button"
+              accessibilityLabel={`Go to step ${i + 1}`}
+              className={cn("h-1.5 flex-1 rounded-full", i <= step ? "bg-saffron" : "bg-white/15")}
+            />
+          ))
+        ) : (
+          <View className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/15">
+            <View className="h-full rounded-full bg-saffron" style={{ width: `${progress * 100}%` }} />
+          </View>
+        )}
+      </View>
 
-      <View className="mt-4 flex-row gap-3">
-        <Button
-          className="flex-1"
-          variant="outline"
+      {/* Step */}
+      <ScrollView className="flex-1" contentContainerStyle={{ paddingHorizontal: 24, paddingVertical: 28, flexGrow: 1 }}>
+        <AnimatedView
+          key={step}
+          entering={(direction === 1 ? FadeInRight : FadeInLeft).duration(320)}
+          exiting={FadeOut.duration(120)}
+        >
+          <View className="flex-row items-baseline gap-2">
+            <Text variant="raw" tone="none" className="font-serif-bold text-[76px] leading-[82px] text-saffron">
+              {String(step + 1).padStart(2, "0")}
+            </Text>
+            <Text variant="label" tone="none" className="text-cream/50">
+              {`of ${String(steps.length).padStart(2, "0")}`}
+            </Text>
+          </View>
+          <Text
+            variant="raw"
+            tone="cream"
+            accessibilityLiveRegion="polite"
+            className="mt-4 font-sans-medium text-[24px] leading-[36px]"
+            maxFontSizeMultiplier={1.4}
+          >
+            {current?.instructionText}
+          </Text>
+
+          {stepIngredients.length > 0 ? (
+            <View className="mt-7">
+              <Text variant="overline" tone="none" className="mb-3 text-cream/50">
+                In this step
+              </Text>
+              <View className="flex-row flex-wrap gap-2">
+                {stepIngredients.map((ing, i) => (
+                  <View key={`${ing.name}-${i}`} className="flex-row items-center gap-1.5 rounded-full bg-white/10 px-3.5 py-2">
+                    <Text variant="label" tone="cream">
+                      {ing.name}
+                    </Text>
+                    {ing.quantity ? (
+                      <Text variant="caption" tone="none" className="text-saffron">
+                        {ing.quantity}
+                      </Text>
+                    ) : null}
+                  </View>
+                ))}
+              </View>
+            </View>
+          ) : null}
+
+          {stepTimer && !(timer && !timer.done && timer.step === step) ? (
+            <PressableScale
+              onPress={() => startTimer(stepTimer.seconds, stepTimer.label)}
+              accessibilityRole="button"
+              accessibilityLabel={`Start a ${stepTimer.label} timer`}
+              className="mt-7 flex-row items-center gap-3 self-start rounded-full border border-saffron/50 px-5 py-3"
+            >
+              <Icon name="timer-outline" size={20} color={brand.saffron} />
+              <Text variant="label" tone="none" className="text-saffron">
+                {`Start ${stepTimer.label} timer`}
+              </Text>
+            </PressableScale>
+          ) : null}
+        </AnimatedView>
+      </ScrollView>
+
+      {/* Running timer */}
+      {timer ? (
+        <AnimatedView entering={FadeIn} className="mx-5 mb-4 flex-row items-center gap-3 rounded-card bg-white/10 px-4 py-3">
+          <Icon name={timer.done ? "alarm" : "timer-outline"} size={22} color={timer.done ? brand.saffron : brand.cream} />
+          <View className="flex-1">
+            <Text variant="raw" tone="none" className={cn("font-sans-bold text-[22px] leading-[26px]", timer.done ? "text-saffron" : "text-cream")}>
+              {timer.done ? "Time's up!" : formatClock(timer.remaining)}
+            </Text>
+            <Text variant="caption" tone="none" className="text-cream/60">
+              {`${timer.label} · step ${timer.step + 1}`}
+            </Text>
+          </View>
+          {!timer.done ? (
+            <Pressable onPress={toggleTimerPause} hitSlop={8} accessibilityRole="button" accessibilityLabel={timer.endsAt ? "Pause timer" : "Resume timer"} className="h-11 w-11 items-center justify-center rounded-full bg-white/10">
+              <Icon name={timer.endsAt ? "pause" : "play"} size={18} color={brand.cream} />
+            </Pressable>
+          ) : null}
+          <Pressable onPress={() => setTimer(null)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Dismiss timer" className="h-11 w-11 items-center justify-center rounded-full bg-white/10">
+            <Icon name="close" size={18} color={brand.cream} />
+          </Pressable>
+        </AnimatedView>
+      ) : null}
+
+      {/* Voice controls */}
+      <View className="flex-row items-center justify-center gap-5 pb-5">
+        <CookControl icon="refresh" label="Replay step" onPress={() => current && speakStep(current.instructionText)} />
+        <CookControl icon={speaking ? "stop" : "play"} label={speaking ? "Stop reading" : "Read step aloud"} onPress={togglePlay} size="lg" active={speaking} />
+        <CookControl
+          icon={autoRead ? "headset" : "headset-outline"}
+          label={autoRead ? "Auto-read on" : "Auto-read off"}
+          onPress={toggleAutoRead}
+          active={autoRead}
+        />
+      </View>
+
+      {/* Step navigation */}
+      <View className="flex-row gap-3 px-5">
+        <PressableScale
           onPress={() => goToStep(Math.max(0, step - 1))}
           disabled={step === 0}
+          accessibilityRole="button"
+          accessibilityLabel="Previous step"
+          className={cn("h-16 w-16 items-center justify-center rounded-full border border-white/20", step === 0 && "opacity-30")}
         >
-          Previous
-        </Button>
-        <Button
-          className="flex-1"
-          onPress={() => goToStep(Math.min(steps.length - 1, step + 1))}
-          disabled={step >= steps.length - 1}
+          <Icon name="arrow-back" size={24} color={brand.cream} />
+        </PressableScale>
+        <PressableScale
+          onPress={next}
+          haptic
+          accessibilityRole="button"
+          accessibilityLabel={step >= steps.length - 1 ? "Finish cooking" : "Next step"}
+          className="h-16 flex-1 flex-row items-center justify-center gap-2 rounded-full bg-cream"
         >
-          Next
-        </Button>
+          <Text variant="raw" tone="none" className="font-sans-bold text-[17px] leading-[22px] text-forest">
+            {step >= steps.length - 1 ? "Finish" : "Next step"}
+          </Text>
+          <Icon name={step >= steps.length - 1 ? "checkmark" : "arrow-forward"} size={22} color={brand.forest} />
+        </PressableScale>
       </View>
-    </ScreenContainer>
+
+      <Sheet visible={ingredientsOpen} onClose={() => setIngredientsOpen(false)} title="Ingredients" subtitle={`${ingredients.length} items`}>
+        {ingredients.map((ing, i) => (
+          <View key={`${ing.name}-${i}`} className={cn("flex-row items-center justify-between gap-4 py-3", i < ingredients.length - 1 && "border-b border-line")}>
+            <Text variant="body" className="flex-1">
+              {ing.name}
+            </Text>
+            <Text variant="label" tone="soft">
+              {ing.quantity}
+            </Text>
+          </View>
+        ))}
+      </Sheet>
+    </>
   );
 }
