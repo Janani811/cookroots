@@ -1,7 +1,15 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const API_URL =
-  process.env.EXPO_PUBLIC_API_URL || "http://10.171.80.127:4000/api";
+// Set in apps/mobile/.env (see .env.example). Expo inlines EXPO_PUBLIC_* at
+// bundle time, so restart with `npx expo start -c` after changing it.
+// No hard-coded fallback: a stale default IP fails silently as "login failed".
+const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? "").trim().replace(/\/+$/, "");
+if (!API_URL) {
+  throw new Error(
+    "EXPO_PUBLIC_API_URL is not set. Copy apps/mobile/.env.example to apps/mobile/.env, " +
+      "set it to your API (e.g. http://<your-mac-lan-ip>:4000/api), then run `npx expo start -c`."
+  );
+}
 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
