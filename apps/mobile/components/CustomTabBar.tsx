@@ -2,16 +2,18 @@ import { Tabs } from "expo-router";
 import Bookmark from "lucide-react-native/icons/bookmark";
 import Compass from "lucide-react-native/icons/compass";
 import House from "lucide-react-native/icons/house";
-import NotebookPen from "lucide-react-native/icons/notebook-pen";
+import Plus from "lucide-react-native/icons/plus";
 import UserRound from "lucide-react-native/icons/user-round";
 import { useEffect, type ComponentProps } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import {
   Easing,
   interpolate,
+  interpolateColor,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
+  withSpring,
   withTiming,
   type SharedValue,
 } from "react-native-reanimated";
@@ -28,7 +30,7 @@ type LucideIcon = typeof House;
 const TABS: Record<string, { Icon: LucideIcon; label: string; a11y: string }> = {
   index: { Icon: House, label: "Home", a11y: "Home" },
   browse: { Icon: Compass, label: "Explore", a11y: "Explore recipes" },
-  create: { Icon: NotebookPen, label: "Create", a11y: "Create a recipe" },
+  create: { Icon: Plus, label: "Create", a11y: "Create a recipe" },
   saved: { Icon: Bookmark, label: "Saved", a11y: "Saved recipes" },
   profile: { Icon: UserRound, label: "Profile", a11y: "Your profile" },
 };
@@ -43,6 +45,10 @@ const MOTION = {
   pressIn: { duration: 120, easing: Easing.out(Easing.quad) },
   pressOut: { duration: 180, easing: Easing.out(Easing.cubic) },
 } as const;
+
+/** Create's release: a near-critically damped spring — settles back with no visible bounce. */
+const CREATE_RELEASE = { damping: 32, stiffness: 320, mass: 1 } as const;
+const CREATE_SIZE = 54;
 
 /** Sets a shared value with a timing animation, or instantly under reduced motion. */
 function animateTo(value: SharedValue<number>, to: number, config: (typeof MOTION)[keyof typeof MOTION], reduce: boolean) {
@@ -90,13 +96,38 @@ type TabItemProps = {
   onLongPress: () => void;
 };
 
+/** Regular + semibold labels stacked and cross-faded, so weight eases with colour. */
+function TabLabel({ label, progress, colors }: { label: string; progress: SharedValue<number>; colors: NavPalette }) {
+  const restLabel = useAnimatedStyle(() => ({ opacity: 1 - progress.value }));
+  const activeLabel = useAnimatedStyle(() => ({ opacity: progress.value }));
+  return (
+    // The semibold copy sits in the flow (it is the wider one), so nothing shifts.
+    <View className="mt-[3px]">
+      <AnimatedText
+        numberOfLines={1}
+        allowFontScaling={false}
+        className="font-sans-semibold text-[11.5px] leading-[14px]"
+        style={[{ color: colors.activeLabel }, activeLabel]}
+      >
+        {label}
+      </AnimatedText>
+      <AnimatedText
+        numberOfLines={1}
+        allowFontScaling={false}
+        accessible={false}
+        className="absolute inset-x-0 top-0 text-center font-sans text-[11.5px] leading-[14px]"
+        style={[{ color: colors.inactiveLabel }, restLabel]}
+      >
+        {label}
+      </AnimatedText>
+    </View>
+  );
+}
+
+/** Home / Explore / Saved / Profile: outline icon, sage capsule when active. */
 function TabItem({ name, focused, colors, reduce, onPress, onLongPress }: TabItemProps) {
   const { Icon, label, a11y } = TABS[name];
-  const isCreate = name === "create";
   const { progress, pop, press, pressIn, pressOut } = useTabMotion(focused, reduce);
-
-  // Create's resting icon carries a quiet terracotta accent; active it matches the others.
-  const restColor = isCreate ? colors.createAccent : colors.inactiveIcon;
 
   const capsule = useAnimatedStyle(() => ({
     opacity: progress.value,
@@ -106,19 +137,10 @@ function TabItem({ name, focused, colors, reduce, onPress, onLongPress }: TabIte
     transform: [{ scale: 1 - press.value * 0.06 }],
   }));
   const icon = useAnimatedStyle(() => ({
-    transform: [
-      { translateY: interpolate(progress.value, [0, 1], [0, -1.5]) },
-      { scale: pop.value },
-      // NotebookPen tilts a touch while pressed, like lifting a pen.
-      { rotate: isCreate ? `${press.value * -8}deg` : "0deg" },
-    ],
+    transform: [{ translateY: interpolate(progress.value, [0, 1], [0, -1.5]) }, { scale: pop.value }],
   }));
   const restIcon = useAnimatedStyle(() => ({ opacity: 1 - progress.value }));
   const activeIcon = useAnimatedStyle(() => ({ opacity: progress.value }));
-  // Two stacked labels (regular/grey and semibold/green) cross-fade, so the
-  // weight changes as smoothly as the colour, exactly like the icons.
-  const restLabel = useAnimatedStyle(() => ({ opacity: 1 - progress.value }));
-  const activeLabel = useAnimatedStyle(() => ({ opacity: progress.value }));
 
   return (
     <Pressable
@@ -139,41 +161,89 @@ function TabItem({ name, focused, colors, reduce, onPress, onLongPress }: TabIte
           />
           <AnimatedView className="h-6 w-6" style={icon}>
             <AnimatedView className="absolute inset-0" style={restIcon}>
-              <Icon size={ICON_SIZE} color={restColor} strokeWidth={STROKE} />
+              <Icon size={ICON_SIZE} color={colors.inactiveIcon} strokeWidth={STROKE} />
             </AnimatedView>
             <AnimatedView className="absolute inset-0" style={activeIcon}>
               <Icon size={ICON_SIZE} color={colors.activeIcon} strokeWidth={STROKE + 0.15} />
             </AnimatedView>
           </AnimatedView>
         </View>
-        {/* The semibold copy sits in the flow (it is the wider one), so nothing shifts. */}
-        <View className="mt-[3px]">
-          <AnimatedText
-            numberOfLines={1}
-            allowFontScaling={false}
-            className="font-sans-semibold text-[11.5px] leading-[14px]"
-            style={[{ color: colors.activeLabel }, activeLabel]}
-          >
-            {label}
-          </AnimatedText>
-          <AnimatedText
-            numberOfLines={1}
-            allowFontScaling={false}
-            accessible={false}
-            className="absolute inset-x-0 top-0 text-center font-sans text-[11.5px] leading-[14px]"
-            style={[{ color: colors.inactiveLabel }, restLabel]}
-          >
-            {label}
-          </AnimatedText>
-        </View>
+        <TabLabel label={label} progress={progress} colors={colors} />
       </AnimatedView>
     </Pressable>
   );
 }
 
 /**
+ * Create: a forest circle raised a little above the bar, ringed in the bar's
+ * own colour so it reads as part of the bar rather than a pasted-on FAB.
+ * Create opens a screen (not a toggle menu), so the plus never rotates.
+ * Press: quick scale-down, near-critically damped spring back, light haptic.
+ * Active: the circle deepens a shade and the label turns semibold green.
+ */
+function CreateItem({ focused, colors, reduce, onPress, onLongPress }: TabItemProps) {
+  const { label, a11y } = TABS.create;
+  const progress = useSharedValue(focused ? 1 : 0);
+  const press = useSharedValue(1);
+
+  useEffect(() => {
+    animateTo(progress, focused ? 1 : 0, focused ? MOTION.select : MOTION.deselect, reduce);
+  }, [focused, reduce, progress]);
+
+  const button = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(progress.value, [0, 1], [colors.createButton, colors.createButtonActive]),
+    transform: [{ scale: press.value }],
+  }));
+
+  return (
+    <Pressable
+      onPress={onPress}
+      onLongPress={onLongPress}
+      onPressIn={() => {
+        haptics.tap();
+        press.value = reduce ? 0.92 : withTiming(0.92, MOTION.pressIn);
+      }}
+      onPressOut={() => {
+        press.value = reduce ? 1 : withSpring(1, CREATE_RELEASE);
+      }}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: focused }}
+      accessibilityLabel={a11y}
+      className="min-h-[52px] min-w-[56px] flex-1 items-center justify-center"
+    >
+      <View className="items-center">
+        {/* Same 36pt slot as the other icons; the circle rises out of its top. */}
+        <View className="h-[36px] w-[64px] items-center">
+          <AnimatedView
+            className="absolute bottom-0 items-center justify-center rounded-full"
+            style={[
+              button,
+              {
+                width: CREATE_SIZE + 6,
+                height: CREATE_SIZE + 6,
+                borderWidth: 3,
+                borderColor: colors.background,
+                shadowColor: colors.createShadow,
+                shadowOpacity: 0.22,
+                shadowRadius: 8,
+                shadowOffset: { width: 0, height: 3 },
+                elevation: 5,
+              },
+            ]}
+          >
+            <Plus size={26} color={colors.createIcon} strokeWidth={2.2} />
+          </AnimatedView>
+        </View>
+        <TabLabel label={label} progress={progress} colors={colors} />
+      </View>
+    </Pressable>
+  );
+}
+
+/**
  * Editorial Active Capsule navigation: a docked warm bar, icon above label on
- * every tab, and a soft sage capsule behind the selected icon only.
+ * every tab, a soft sage capsule behind the selected icon, and a raised forest
+ * Create button in the centre.
  * Selection comes from the navigator state, so programmatic navigation and
  * returning from nested screens always light the right tab.
  */
@@ -201,7 +271,7 @@ export function CustomTabBar({ state, navigation }: TabBarProps) {
         function onPress() {
           const event = navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
           if (!focused && !event.defaultPrevented) {
-            haptics.select();
+            if (route.name !== "create") haptics.select(); // Create already ticked on press-in
             navigation.navigate(route.name);
           }
         }
@@ -209,8 +279,9 @@ export function CustomTabBar({ state, navigation }: TabBarProps) {
           navigation.emit({ type: "tabLongPress", target: route.key });
         }
 
+        const Item = route.name === "create" ? CreateItem : TabItem;
         return (
-          <TabItem
+          <Item
             key={route.key}
             name={route.name}
             focused={focused}

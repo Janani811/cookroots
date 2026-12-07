@@ -98,7 +98,11 @@ export const navPalettes = {
     activeLabel: "#174D32",
     inactiveIcon: "#92958E",
     inactiveLabel: "#85877E",
-    createAccent: "#C85A24",
+    // Raised Create button: forest, deepening a shade while Create is the open tab.
+    createButton: "#174D32",
+    createButtonActive: "#103B28",
+    createIcon: "#FFFFFF",
+    createShadow: "#103B28",
   },
   dark: {
     background: "#151B16",
@@ -109,7 +113,11 @@ export const navPalettes = {
     activeLabel: "#E9F0E8",
     inactiveIcon: "#929B91",
     inactiveLabel: "#A0A69D",
-    createAccent: "#E39A70",
+    // A lifted forest so the button still reads against the green-black bar.
+    createButton: "#2D6A47",
+    createButtonActive: "#3A7D57",
+    createIcon: "#F4F8F2",
+    createShadow: "#000000",
   },
 } as const satisfies Record<ThemeName, Record<string, string>>;
 
