@@ -273,6 +273,53 @@ export class RecipesService {
     return this.toCards(rows);
   }
 
+  /**
+   * Tag usage across every published, public recipe (GET /recipes/tags), most
+   * used first. Powers the craving/cuisine categories with exact counts instead
+   * of counts sampled from one page of recipes. Tags are grouped exactly as
+   * stored, matching the exact-match `tag` filter on GET /recipes. Each tag
+   * carries the photo of its newest recipe that has one, as an optional cover.
+   */
+  async tagStats(limit = 60) {
+    const capped = Math.min(Math.max(Math.trunc(limit) || 60, 1), 200);
+    const result = await this.db.execute<{
+      tag: string;
+      count: number;
+      cover_id: string | null;
+      cover_title: string | null;
+      cover_image_url: string | null;
+    }>(sql`
+      select t.tag,
+             count(*)::int as count,
+             (array_agg(${recipes.id} order by ${recipes.createdAt} desc) filter (where img.url is not null))[1] as cover_id,
+             (array_agg(${recipes.title} order by ${recipes.createdAt} desc) filter (where img.url is not null))[1] as cover_title,
+             (array_agg(img.url order by ${recipes.createdAt} desc) filter (where img.url is not null))[1] as cover_image_url
+      from ${recipes}
+      cross join lateral unnest(${recipes.tags}) as t(tag)
+      left join lateral (
+        select ${media.url} as url
+        from ${media}
+        where ${media.recipeId} = ${recipes.id} and ${media.type} = 'image'
+        order by ${media.createdAt} desc
+        limit 1
+      ) img on true
+      where ${recipes.status} = 'published'
+        and ${recipes.visibility} = 'public'
+        and btrim(t.tag) <> ''
+      group by t.tag
+      order by count desc, t.tag asc
+      limit ${capped}
+    `);
+    return result.rows.map((r) => ({
+      tag: r.tag,
+      count: Number(r.count),
+      cover:
+        r.cover_id && r.cover_image_url
+          ? { id: r.cover_id, title: r.cover_title ?? '', imageUrl: r.cover_image_url }
+          : null,
+    }));
+  }
+
   async findById(id: string, viewerUserId?: string) {
     const [recipe] = await this.db
       .select()

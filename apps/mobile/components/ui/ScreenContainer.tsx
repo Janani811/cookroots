@@ -14,6 +14,7 @@ export function ScreenContainer({
   topInset = false,
   tabBar = false,
   padded = true,
+  avoidKeyboard = true,
   className,
   contentContainerStyle,
   ...props
@@ -23,6 +24,7 @@ export function ScreenContainer({
   topInset?: boolean;
   tabBar?: boolean;
   padded?: boolean;
+  avoidKeyboard?: boolean;
   className?: string;
 } & ScrollViewProps) {
   const insets = useSafeAreaInsets();
@@ -40,18 +42,25 @@ export function ScreenContainer({
       </View>
     );
   }
+
+  const scrollView = (
+    <ScrollView
+      className={cn("flex-1 bg-background", className)}
+      contentContainerStyle={[{ paddingTop, paddingBottom, paddingHorizontal: padded ? 20 : 0 }, contentContainerStyle]}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="interactive"
+      showsVerticalScrollIndicator={false}
+      {...props}
+    >
+      {children}
+    </ScrollView>
+  );
+
+  if (!avoidKeyboard) return scrollView;
+
   return (
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} className="flex-1 bg-background">
-      <ScrollView
-        className={cn("flex-1 bg-background", className)}
-        contentContainerStyle={[{ paddingTop, paddingBottom, paddingHorizontal: padded ? 20 : 0 }, contentContainerStyle]}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="interactive"
-        showsVerticalScrollIndicator={false}
-        {...props}
-      >
-        {children}
-      </ScrollView>
+      {scrollView}
     </KeyboardAvoidingView>
   );
 }

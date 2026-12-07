@@ -29,12 +29,12 @@ import { SectionHeader } from "@/components/ui/SectionHeader";
 import { Text } from "@/components/ui/Text";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
-import { discoveryCategories, rankByEngagement } from "@/lib/categories";
+import { categoriesFromStats, discoveryCategories, rankByEngagement } from "@/lib/categories";
 import { useCreateRecipe } from "@/lib/create-recipe-context";
 import { firstName, formatCount, greeting } from "@/lib/format";
 import { getRecentlyViewed, type RecentRecipe } from "@/lib/recently-viewed";
 import { useColors } from "@/lib/theme-context";
-import type { RecipeSummary } from "@/lib/types";
+import type { RecipeSummary, TagStat } from "@/lib/types";
 
 /** Enough recipes to derive honest category counts and sections from one request. */
 const FEED_SIZE = 60;
@@ -79,11 +79,17 @@ export default function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [myStats, setMyStats] = useState<{ recipes: number; likes: number } | null>(null);
   const [recent, setRecent] = useState<RecentRecipe[]>([]);
+  // Exact catalogue-wide tag counts; null = unavailable (older API), so fall back to the feed sample.
+  const [tagStats, setTagStats] = useState<TagStat[] | null>(null);
 
   const loadFeed = useCallback(async () => {
     try {
-      const data = await api.getRecipes({ limit: FEED_SIZE });
+      const [data, stats] = await Promise.all([
+        api.getRecipes({ limit: FEED_SIZE }),
+        api.getTagStats().catch(() => null),
+      ]);
       setRecipes(Array.isArray(data) ? data : []);
+      setTagStats(Array.isArray(stats) ? stats : null);
       setLoadError(null);
     } catch (err) {
       setLoadError(isNetworkError(err) ? "network" : "other");
@@ -96,7 +102,7 @@ export default function HomeScreen() {
       return;
     }
     try {
-      const mine = await api.getRecipes({ createdBy: user.id });
+      const mine = await api.getRecipes({ createdBy: user.id, limit: 200 });
       setMyStats({ recipes: mine.length, likes: mine.reduce((sum, r) => sum + (r.likesCount || 0), 0) });
     } catch {
       setMyStats(null);
@@ -137,12 +143,14 @@ export default function HomeScreen() {
     const freshIds = new Set(fresh.map((r) => r.id));
     return {
       featured,
-      cravings: discoveryCategories(recipes, { cravings: 10 }).cravings,
+      cravings: tagStats
+        ? categoriesFromStats(tagStats, { cravings: 10 }).cravings
+        : discoveryCategories(recipes, { cravings: 10 }).cravings,
       popular: rankByEngagement(rest).slice(0, 8),
       fresh,
       latest: rest.filter((r) => !freshIds.has(r.id)).slice(0, 6),
     };
-  }, [recipes]);
+  }, [recipes, tagStats]);
 
   function startCreate(method: "voice" | "text") {
     updateDraft({ inputMethod: method });

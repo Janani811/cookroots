@@ -1,5 +1,5 @@
 import type { IconName } from "@/components/ui/Icon";
-import type { RecipeSummary } from "@/lib/types";
+import type { RecipeSummary, TagStat } from "@/lib/types";
 
 /**
  * Recipes have free-form tags rather than a cuisine field, so discovery
@@ -113,6 +113,24 @@ export function discoveryCategories(
   { cravings = 8, cuisines = 8 }: { cravings?: number; cuisines?: number } = {}
 ) {
   const all = topCategories(recipes, 60);
+  return {
+    cravings: all.filter((c) => !isCuisineTag(c.tag)).slice(0, cravings),
+    cuisines: all.filter((c) => isCuisineTag(c.tag)).slice(0, cuisines),
+  };
+}
+
+/**
+ * Same split as `discoveryCategories`, but from exact catalogue-wide counts
+ * (GET /recipes/tags). Covers repeat less often: when a cover recipe is already
+ * used by an earlier tile, the tile falls back to its icon.
+ */
+export function categoriesFromStats(stats: TagStat[], { cravings = 8, cuisines = 8 }: { cravings?: number; cuisines?: number } = {}) {
+  const used = new Set<string>();
+  const all: Category[] = stats.map((s) => {
+    const cover = s.cover && !used.has(s.cover.id) ? s.cover : null;
+    if (cover) used.add(cover.id);
+    return { tag: s.tag, count: s.count, icon: categoryIcon(s.tag), cover };
+  });
   return {
     cravings: all.filter((c) => !isCuisineTag(c.tag)).slice(0, cravings),
     cuisines: all.filter((c) => isCuisineTag(c.tag)).slice(0, cuisines),

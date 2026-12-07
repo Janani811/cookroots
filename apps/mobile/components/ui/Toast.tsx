@@ -1,5 +1,5 @@
 import { Pressable, View } from "react-native";
-import { FadeInUp, FadeOutUp } from "react-native-reanimated";
+import { Easing, FadeInUp, FadeOutUp } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AnimatedView } from "@/components/ui/animated";
 import { Icon, type IconName } from "@/components/ui/Icon";
@@ -14,7 +14,12 @@ const ICONS: Record<ToastTone, { name: IconName; color: string }> = {
   error: { name: "alert-circle", color: "#F2A497" },
 };
 
-/** Rendered by ToastProvider; slides in from the top over everything. */
+const ENTERING = FadeInUp.duration(220)
+  .easing(Easing.out(Easing.cubic))
+  .withInitialValues({ transform: [{ translateY: -8 }] });
+const EXITING = FadeOutUp.duration(160).easing(Easing.in(Easing.quad));
+
+/** Rendered by ToastProvider; slides in subtly from the top over everything. */
 export function Toast({ toast, onDismiss }: { toast: ToastData | null; onDismiss: () => void }) {
   const insets = useSafeAreaInsets();
   if (!toast) return null;
@@ -22,7 +27,7 @@ export function Toast({ toast, onDismiss }: { toast: ToastData | null; onDismiss
 
   return (
     <View pointerEvents="box-none" className="absolute left-0 right-0 items-center px-4" style={{ top: insets.top + 8 }}>
-      <AnimatedView key={toast.id} entering={FadeInUp.springify().damping(18)} exiting={FadeOutUp.duration(180)} className="w-full max-w-md">
+      <AnimatedView key={toast.id} entering={ENTERING} exiting={EXITING} className="w-full max-w-md">
         <Pressable
           onPress={onDismiss}
           accessibilityRole="alert"

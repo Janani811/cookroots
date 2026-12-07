@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, ScrollView, View } from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 import { FadeIn, FadeInDown } from "react-native-reanimated";
 import { AuthGate } from "@/components/AuthGate";
 import { CreateSteps } from "@/components/create/CreateSteps";
@@ -11,6 +11,7 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
+import { StickyFooter } from "@/components/ui/StickyFooter";
 import { Text } from "@/components/ui/Text";
 import { VerifyEmailBanner } from "@/components/VerifyEmailBanner";
 import { VoiceRecorder } from "@/components/VoiceRecorder";
@@ -41,7 +42,7 @@ function StructuringProgress() {
     return () => clearInterval(t);
   }, []);
   return (
-    <View className="flex-row items-center gap-4 rounded-card bg-forest p-5" accessibilityLiveRegion="polite">
+    <View className="flex-1 flex-row items-center gap-4 rounded-card bg-forest px-5 py-3.5" accessibilityLiveRegion="polite">
       <ActivityIndicator color={colors.accent} />
       <View className="flex-1">
         <AnimatedView key={i} entering={FadeIn.duration(300)}>
@@ -121,143 +122,146 @@ export default function CreateInputScreen() {
   const charCount = state.recipeText.trim().length;
 
   return (
-    <ScreenContainer topInset tabBar>
-      <CreateSteps current={1} />
+    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} className="flex-1 bg-background">
+      <ScreenContainer topInset tabBar avoidKeyboard={false}>
+        <CreateSteps current={1} />
 
-      <AnimatedView entering={FadeInDown.duration(450)}>
-        <Text variant="overline" tone="secondary" className="mt-8">
-          New recipe
-        </Text>
-        <Text variant="display" className="mt-2">
-          Every recipe starts somewhere.
-        </Text>
-        <Text variant="body" tone="soft" className="mt-3">
-          Write it the way you'd tell a friend — half-remembered quantities and all. We'll shape it into a recipe you can
-          review before anyone sees it.
-        </Text>
-      </AnimatedView>
+        <AnimatedView entering={FadeInDown.duration(450)}>
+          <Text variant="overline" tone="secondary" className="mt-8">
+            New recipe
+          </Text>
+          <Text variant="display" className="mt-2">
+            Every recipe starts somewhere.
+          </Text>
+          <Text variant="body" tone="soft" className="mt-3">
+            Write it the way you'd tell a friend — half-remembered quantities and all. We'll shape it into a recipe you can
+            review before anyone sees it.
+          </Text>
+        </AnimatedView>
 
-      <VerifyEmailBanner className="mt-5" />
+        <VerifyEmailBanner className="mt-5" />
 
-      {/* Method */}
-      <View className="mt-7 flex-row gap-3" accessibilityRole="radiogroup">
-        {METHODS.map((m) => {
-          const active = state.inputMethod === m.value;
-          return (
-            <PressableScale
-              key={m.value}
-              onPress={() => {
-                setError(null);
-                update({ inputMethod: m.value });
-              }}
-              haptic
-              accessibilityRole="radio"
-              accessibilityState={{ checked: active }}
-              accessibilityLabel={`${m.title}: ${m.caption}`}
-              className={cn("flex-1 rounded-card border-2 p-3.5", active ? "border-primary bg-primary-soft" : "border-transparent bg-surface")}
+        {/* Method */}
+        <View className="mt-7 flex-row gap-3" accessibilityRole="radiogroup">
+          {METHODS.map((m) => {
+            const active = state.inputMethod === m.value;
+            return (
+              <PressableScale
+                key={m.value}
+                onPress={() => {
+                  setError(null);
+                  update({ inputMethod: m.value });
+                }}
+                haptic
+                accessibilityRole="radio"
+                accessibilityState={{ checked: active }}
+                accessibilityLabel={`${m.title}: ${m.caption}`}
+                className={cn("flex-1 rounded-card border-2 p-3.5", active ? "border-primary bg-primary-soft" : "border-transparent bg-surface")}
+              >
+                <View className={cn("h-10 w-10 items-center justify-center rounded-full", active ? "bg-primary" : "bg-sunken")}>
+                  <Icon name={m.icon} size={20} color={active ? colors.onPrimary : colors.ink} />
+                </View>
+                <Text variant="subheading" className="mt-3">
+                  {m.title}
+                </Text>
+                <Text variant="caption" tone="muted" className="mt-0.5">
+                  {m.caption}
+                </Text>
+              </PressableScale>
+            );
+          })}
+        </View>
+
+        {state.inputMethod === "manual" ? (
+          <AnimatedView entering={FadeIn.duration(250)} className="mt-6">
+            <View className="rounded-card bg-surface p-5">
+              <Icon name="list-outline" size={22} color="primary" />
+              <Text variant="heading" className="mt-3">
+                Build it field by field
+              </Text>
+              <Text variant="body" tone="soft" className="mt-2">
+                You'll add the title, ingredients and steps yourself on the next screen. No AI involved — though you can ask
+                it to polish individual steps later if you like.
+              </Text>
+            </View>
+          </AnimatedView>
+        ) : (
+          <AnimatedView entering={FadeIn.duration(250)}>
+            <Text variant="overline" tone="muted" className="mt-8">
+              Language
+            </Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              className="-mx-5 mt-3"
+              contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}
             >
-              <View className={cn("h-10 w-10 items-center justify-center rounded-full", active ? "bg-primary" : "bg-sunken")}>
-                <Icon name={m.icon} size={20} color={active ? colors.onPrimary : colors.ink} />
-              </View>
-              <Text variant="subheading" className="mt-3">
-                {m.title}
-              </Text>
-              <Text variant="caption" tone="muted" className="mt-0.5">
-                {m.caption}
-              </Text>
-            </PressableScale>
-          );
-        })}
-      </View>
+              {LANGUAGES.map((lang) => (
+                <Chip
+                  key={lang.code}
+                  size="sm"
+                  label={lang.label}
+                  icon={lang.code === "auto" ? "sparkles-outline" : undefined}
+                  active={state.language === lang.code}
+                  onPress={() => update({ language: lang.code })}
+                />
+              ))}
+            </ScrollView>
 
-      {state.inputMethod === "manual" ? (
-        <AnimatedView entering={FadeIn.duration(250)} className="mt-6">
-          <View className="rounded-card bg-surface p-5">
-            <Icon name="list-outline" size={22} color="primary" />
-            <Text variant="heading" className="mt-3">
-              Build it field by field
-            </Text>
-            <Text variant="body" tone="soft" className="mt-2">
-              You'll add the title, ingredients and steps yourself on the next screen. No AI involved — though you can ask
-              it to polish individual steps later if you like.
-            </Text>
-          </View>
-          <Button size="lg" fullWidth iconRight="arrow-forward" className="mt-6" onPress={handleManualEntry}>
+            {state.inputMethod === "voice" ? (
+              <View className="mt-6">
+                <VoiceRecorder
+                  language={state.language === "auto" ? undefined : state.language}
+                  onTranscribed={(text) => {
+                    setError(null);
+                    update({ recipeText: state.recipeText ? `${state.recipeText}\n${text}` : text });
+                  }}
+                />
+              </View>
+            ) : null}
+
+            <Input
+              className="mt-6"
+              label={state.inputMethod === "voice" ? "Transcript" : "Your recipe"}
+              placeholder={
+                state.inputMethod === "voice"
+                  ? "Your words appear here after recording. Edit anything that came out wrong."
+                  : "e.g. Amma's rasam — soak tamarind the size of a lemon, boil with tomato, a spoon of rasam powder… temper with mustard, curry leaves, a pinch of hing. Finish with coriander."
+              }
+              value={state.recipeText}
+              onChangeText={(text) => {
+                if (error) setError(null);
+                update({ recipeText: text });
+              }}
+              multiline
+              boxClassName="min-h-[200px]"
+              error={error}
+              hint={charCount > 0 ? `${charCount} characters · messy is fine` : "Quantities, times and order can be rough — we'll tidy them."}
+            />
+
+            <View className="mt-5 flex-row items-start gap-2.5 px-1">
+              <Icon name="shield-checkmark-outline" size={16} color="muted" />
+              <Text variant="caption" tone="muted" className="flex-1">
+                Nothing is published yet. You'll review and edit every ingredient and step on the next screen.
+              </Text>
+            </View>
+          </AnimatedView>
+        )}
+      </ScreenContainer>
+
+      <StickyFooter tabBar>
+        {state.inputMethod === "manual" ? (
+          <Button size="lg" fullWidth iconRight="arrow-forward" onPress={handleManualEntry}>
             Continue
           </Button>
-        </AnimatedView>
-      ) : (
-        <AnimatedView entering={FadeIn.duration(250)}>
-          <Text variant="overline" tone="muted" className="mt-8">
-            Language
-          </Text>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            className="-mx-5 mt-3"
-            contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}
-          >
-            {LANGUAGES.map((lang) => (
-              <Chip
-                key={lang.code}
-                size="sm"
-                label={lang.label}
-                icon={lang.code === "auto" ? "sparkles-outline" : undefined}
-                active={state.language === lang.code}
-                onPress={() => update({ language: lang.code })}
-              />
-            ))}
-          </ScrollView>
-
-          {state.inputMethod === "voice" ? (
-            <View className="mt-6">
-              <VoiceRecorder
-                language={state.language === "auto" ? undefined : state.language}
-                onTranscribed={(text) => {
-                  setError(null);
-                  update({ recipeText: state.recipeText ? `${state.recipeText}\n${text}` : text });
-                }}
-              />
-            </View>
-          ) : null}
-
-          <Input
-            className="mt-6"
-            label={state.inputMethod === "voice" ? "Transcript" : "Your recipe"}
-            placeholder={
-              state.inputMethod === "voice"
-                ? "Your words appear here after recording. Edit anything that came out wrong."
-                : "e.g. Amma's rasam — soak tamarind the size of a lemon, boil with tomato, a spoon of rasam powder… temper with mustard, curry leaves, a pinch of hing. Finish with coriander."
-            }
-            value={state.recipeText}
-            onChangeText={(text) => {
-              if (error) setError(null);
-              update({ recipeText: text });
-            }}
-            multiline
-            boxClassName="min-h-[200px]"
-            error={error}
-            hint={charCount > 0 ? `${charCount} characters · messy is fine` : "Quantities, times and order can be rough — we'll tidy them."}
-          />
-
-          <View className="mt-6">
-            {loading ? (
-              <StructuringProgress />
-            ) : (
-              <Button size="lg" fullWidth icon="sparkles" onPress={handleStructure}>
-                Shape it with AI
-              </Button>
-            )}
-          </View>
-
-          <View className="mt-5 flex-row items-start gap-2.5 px-1">
-            <Icon name="shield-checkmark-outline" size={16} color="muted" />
-            <Text variant="caption" tone="muted" className="flex-1">
-              Nothing is published yet. You'll review and edit every ingredient and step on the next screen.
-            </Text>
-          </View>
-        </AnimatedView>
-      )}
-    </ScreenContainer>
+        ) : loading ? (
+          <StructuringProgress />
+        ) : (
+          <Button size="lg" fullWidth icon="sparkles" onPress={handleStructure}>
+            Shape it with AI
+          </Button>
+        )}
+      </StickyFooter>
+    </KeyboardAvoidingView>
   );
 }

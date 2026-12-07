@@ -14,7 +14,7 @@ import { SearchBar } from "@/components/ui/SearchBar";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { Text } from "@/components/ui/Text";
 import { api } from "@/lib/api";
-import { discoveryCategories, type Category } from "@/lib/categories";
+import { categoriesFromStats, discoveryCategories, type Category } from "@/lib/categories";
 import { cn } from "@/lib/cn";
 import { capitalize, DIFFICULTY_LABEL } from "@/lib/format";
 import { haptics } from "@/lib/haptics";
@@ -92,10 +92,16 @@ export default function ExploreScreen() {
 
   // Discovery sections come from a broad, unfiltered sample so they stay put while filtering.
   const loadDiscovery = useCallback(() => {
+    // Exact counts from GET /recipes/tags; if that's unavailable (older API), sample recipes instead.
     api
-      .getRecipes({ limit: DISCOVERY_SAMPLE })
-      .then((rows) => {
-        const { cravings, cuisines } = discoveryCategories(Array.isArray(rows) ? rows : [], { cravings: 8, cuisines: 8 });
+      .getTagStats()
+      .then((stats) => categoriesFromStats(stats, { cravings: 8, cuisines: 8 }))
+      .catch(() =>
+        api
+          .getRecipes({ limit: DISCOVERY_SAMPLE })
+          .then((rows) => discoveryCategories(Array.isArray(rows) ? rows : [], { cravings: 8, cuisines: 8 }))
+      )
+      .then(({ cravings, cuisines }) => {
         setCravings(cravings);
         setCuisines(cuisines);
       })

@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { Alert, Pressable, ScrollView, View } from "react-native";
+import { Alert, Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { AuthGate } from "@/components/AuthGate";
 import { AppearanceSelector, Panel, SectionTitle, Stat, ToolCard } from "@/components/profile/ProfileParts";
 import { LinkChip } from "@/components/ProfileHeader";
@@ -20,7 +20,7 @@ import { useAuth } from "@/lib/auth-context";
 import { useFocusedStatusBar } from "@/lib/hooks/use-status-bar";
 import { formatCount } from "@/lib/format";
 import { useSaved } from "@/lib/saved-context";
-import { useTheme } from "@/lib/theme-context";
+import { useColors, useTheme } from "@/lib/theme-context";
 import type { RecipeSummary } from "@/lib/types";
 
 const TILE_WIDTH = 148;
@@ -71,34 +71,32 @@ function CreatePrompt({ first }: { first: boolean }) {
 export default function ProfileScreen() {
   const { user, logout } = useAuth();
   const { preference, setTheme, theme } = useTheme();
+  const colors = useColors();
   const { savedCount } = useSaved();
   const [recipes, setRecipes] = useState<RecipeSummary[] | null>(null);
   const [unread, setUnread] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
   useFocusedStatusBar(theme === "dark" ? "light" : "dark");
+
+  const loadProfile = useCallback(async () => {
+    if (!user?.id) return;
+    await Promise.all([
+      api
+        .getRecipes({ createdBy: user.id, limit: 200 })
+        .then((data) => setRecipes(Array.isArray(data) ? data : []))
+        .catch(() => setRecipes((prev) => prev ?? [])),
+      api
+        .getUnreadNotificationCount()
+        .then((r) => setUnread(r.count))
+        .catch(() => {}),
+    ]);
+  }, [user?.id]);
 
   // My recipes (the old Dashboard) live here; refresh on focus.
   useFocusEffect(
     useCallback(() => {
-      if (!user?.id) return;
-      let cancelled = false;
-      api
-        .getRecipes({ createdBy: user.id })
-        .then((data) => {
-          if (!cancelled) setRecipes(Array.isArray(data) ? data : []);
-        })
-        .catch(() => {
-          if (!cancelled) setRecipes((prev) => prev ?? []);
-        });
-      api
-        .getUnreadNotificationCount()
-        .then((r) => {
-          if (!cancelled) setUnread(r.count);
-        })
-        .catch(() => {});
-      return () => {
-        cancelled = true;
-      };
-    }, [user?.id])
+      loadProfile();
+    }, [loadProfile])
   );
 
   if (!user) {
@@ -137,7 +135,22 @@ export default function ProfileScreen() {
   }
 
   return (
-    <ScreenContainer topInset tabBar>
+    <ScreenContainer
+      topInset
+      tabBar
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={async () => {
+            setRefreshing(true);
+            await loadProfile();
+            setRefreshing(false);
+          }}
+          tintColor={colors.primary}
+          colors={[colors.primary]}
+        />
+      }
+    >
       {/* ── Profile header ─────────────────────────────── */}
       <View className="flex-row items-center gap-5">
         <Pressable

@@ -48,7 +48,7 @@ const MOTION = {
 
 /** Create's release: a near-critically damped spring — settles back with no visible bounce. */
 const CREATE_RELEASE = { damping: 32, stiffness: 320, mass: 1 } as const;
-const CREATE_SIZE = 54;
+const CREATE_SIZE = 48;
 
 /** Sets a shared value with a timing animation, or instantly under reduced motion. */
 function animateTo(value: SharedValue<number>, to: number, config: (typeof MOTION)[keyof typeof MOTION], reduce: boolean) {
@@ -105,7 +105,7 @@ function TabLabel({ label, progress, colors }: { label: string; progress: Shared
     <View className="mt-[3px]">
       <AnimatedText
         numberOfLines={1}
-        allowFontScaling={false}
+        maxFontSizeMultiplier={1.25}
         className="font-sans-semibold text-[11.5px] leading-[14px]"
         style={[{ color: colors.activeLabel }, activeLabel]}
       >
@@ -113,7 +113,7 @@ function TabLabel({ label, progress, colors }: { label: string; progress: Shared
       </AnimatedText>
       <AnimatedText
         numberOfLines={1}
-        allowFontScaling={false}
+        maxFontSizeMultiplier={1.25}
         accessible={false}
         className="absolute inset-x-0 top-0 text-center font-sans text-[11.5px] leading-[14px]"
         style={[{ color: colors.inactiveLabel }, restLabel]}
@@ -151,7 +151,7 @@ function TabItem({ name, focused, colors, reduce, onPress, onLongPress }: TabIte
       accessibilityRole="tab"
       accessibilityState={{ selected: focused }}
       accessibilityLabel={a11y}
-      className="min-h-[52px] min-w-[44px] flex-1 items-center justify-center"
+      className="min-h-[56px] min-w-[44px] flex-1 items-center justify-end pb-0.5"
     >
       <AnimatedView className="items-center" style={group}>
         <View className="h-[36px] w-[48px] items-center justify-center">
@@ -209,11 +209,11 @@ function CreateItem({ focused, colors, reduce, onPress, onLongPress }: TabItemPr
       accessibilityRole="tab"
       accessibilityState={{ selected: focused }}
       accessibilityLabel={a11y}
-      className="min-h-[52px] min-w-[56px] flex-1 items-center justify-center"
+      className="min-h-[56px] min-w-[56px] flex-1 items-center justify-end pb-0.5"
     >
       <View className="items-center">
-        {/* Same 36pt slot as the other icons; the circle rises out of its top. */}
-        <View className="h-[36px] w-[64px] items-center">
+        {/* Tall enough so the full circle stays inside the bar's Android touch bounds. */}
+        <View className="h-[48px] w-[64px] items-center">
           <AnimatedView
             className="absolute bottom-0 items-center justify-center rounded-full"
             style={[
@@ -256,7 +256,7 @@ export function CustomTabBar({ state, navigation }: TabBarProps) {
   return (
     <View
       accessibilityRole="tablist"
-      className="flex-row px-1.5 pt-1.5"
+      className="flex-row px-1.5 pt-2"
       style={{
         backgroundColor: colors.background,
         borderTopColor: colors.border,

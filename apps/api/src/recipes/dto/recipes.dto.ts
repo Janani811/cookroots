@@ -202,3 +202,12 @@ export class MatchIngredientsDto {
   @IsString({ each: true })
   ingredients!: string[];
 }
+
+export class TagStatsDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(200)
+  limit?: number;
+}

@@ -45,6 +45,14 @@ export type RecipeSummary = {
 
 export type Author = { id: string; name: string | null; profileImage: string | null };
 
+/** GET /recipes/tags: exact tag usage across all published public recipes. */
+export type TagStat = {
+  tag: string;
+  count: number;
+  /** Newest photographed recipe with this tag, if any. */
+  cover: { id: string; title: string; imageUrl: string } | null;
+};
+
 /** GET /recipes/:id */
 export type RecipeDetail = RecipeSummary & {
   createdBy: string;

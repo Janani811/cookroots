@@ -18,6 +18,7 @@ import {
   MatchIngredientsDto,
   RecipeIdParamDto,
   SearchRecipesDto,
+  TagStatsDto,
   TranslateRecipeDto,
   UpdateRecipeDto,
 } from './dto/recipes.dto';
@@ -37,6 +38,12 @@ export class RecipesController {
   @UseGuards(OptionalAuthGuard)
   findAll(@Query() query: SearchRecipesDto, @CurrentUser() userId?: string) {
     return this.recipesService.findAll(query, userId);
+  }
+
+  /** Public tag counts for discovery categories; declared before ':id'. */
+  @Get('tags')
+  tagStats(@Query() query: TagStatsDto) {
+    return this.recipesService.tagStats(query.limit);
   }
 
   @Post('match-ingredients')

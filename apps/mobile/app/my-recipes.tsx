@@ -1,22 +1,48 @@
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
-import { ActionSheetIOS, Alert, Platform, RefreshControl, View } from "react-native";
+import { ActionSheetIOS, Alert, Platform, RefreshControl, ScrollView, View } from "react-native";
 import { AuthGate } from "@/components/AuthGate";
 import { RecipeCard } from "@/components/recipe/RecipeCard";
 import { RecipeListSkeleton } from "@/components/Skeletons";
 import { StatusView } from "@/components/StatusView";
 import { Button } from "@/components/ui/Button";
+import { Chip } from "@/components/ui/Chip";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
+import { SearchBar } from "@/components/ui/SearchBar";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Text } from "@/components/ui/Text";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { formatCount } from "@/lib/format";
+import { haptics } from "@/lib/haptics";
 import { useColors } from "@/lib/theme-context";
 import type { RecipeSummary } from "@/lib/types";
 
 type VisibilityTab = "all" | "public" | "private";
+type SortOption = "newest" | "likes" | "rating" | "quickest" | "az";
+
+const SORT_OPTIONS: { value: SortOption; label: string }[] = [
+  { value: "newest", label: "Newest" },
+  { value: "likes", label: "Most liked" },
+  { value: "rating", label: "Top rated" },
+  { value: "quickest", label: "Quickest" },
+  { value: "az", label: "A–Z" },
+];
+
+function matchesQuery(recipe: RecipeSummary, query: string): boolean {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return true;
+  const haystack = [
+    recipe.title,
+    recipe.description ?? "",
+    ...(recipe.tags ?? []),
+    ...(recipe.ingredients?.map((i) => i.name) ?? []),
+  ]
+    .join(" ")
+    .toLowerCase();
+  return words.every((w) => haystack.includes(w));
+}
 
 function Stat({ icon, value, label }: { icon: IconName; value: string; label: string }) {
   return (
@@ -44,11 +70,13 @@ export default function MyRecipesScreen() {
   const [visibilityTab, setVisibilityTab] = useState<VisibilityTab>(
     params.tab === "public" || params.tab === "private" ? params.tab : "all"
   );
+  const [searchQuery, setSearchQuery] = useState("");
+  const [sortBy, setSortBy] = useState<SortOption>("newest");
 
   const load = useCallback(async () => {
     if (!user?.id) return;
     try {
-      const data = await api.getRecipes({ createdBy: user.id });
+      const data = await api.getRecipes({ createdBy: user.id, limit: 200 });
       setRecipes(Array.isArray(data) ? data : []);
     } catch {
       // Keep what's on screen.
@@ -77,6 +105,26 @@ export default function MyRecipesScreen() {
     };
   }, [recipes]);
 
+  const visibilityFiltered = useMemo(
+    () => (visibilityTab === "all" ? recipes : recipes.filter((r) => (r.visibility ?? "public") === visibilityTab)),
+    [recipes, visibilityTab]
+  );
+
+  const filtered = useMemo(() => {
+    const matched = visibilityFiltered.filter((r) => matchesQuery(r, searchQuery));
+    if (sortBy === "newest") return matched;
+    return [...matched].sort((a, b) => {
+      if (sortBy === "likes") return (b.likesCount ?? 0) - (a.likesCount ?? 0);
+      if (sortBy === "rating") return (b.averageRating ?? 0) - (a.averageRating ?? 0);
+      if (sortBy === "quickest") {
+        const at = a.cookingTimeMinutes && a.cookingTimeMinutes > 0 ? a.cookingTimeMinutes : Number.MAX_SAFE_INTEGER;
+        const bt = b.cookingTimeMinutes && b.cookingTimeMinutes > 0 ? b.cookingTimeMinutes : Number.MAX_SAFE_INTEGER;
+        return at - bt;
+      }
+      return a.title.localeCompare(b.title);
+    });
+  }, [visibilityFiltered, searchQuery, sortBy]);
+
   if (!user) {
     return (
       <AuthGate
@@ -86,8 +134,6 @@ export default function MyRecipesScreen() {
       />
     );
   }
-
-  const filtered = visibilityTab === "all" ? recipes : recipes.filter((r) => (r.visibility ?? "public") === visibilityTab);
 
   function openActions(recipe: RecipeSummary) {
     const go = (i: number) => {
@@ -142,16 +188,45 @@ export default function MyRecipesScreen() {
       </View>
 
       {recipes.length > 0 ? (
-        <SegmentedControl
-          className="mt-7"
-          value={visibilityTab}
-          onChange={setVisibilityTab}
-          segments={[
-            { value: "all", label: "All", count: recipes.length },
-            { value: "public", label: "Public", count: stats.publicCount },
-            { value: "private", label: "Private", count: stats.privateCount },
-          ]}
-        />
+        <View className="mt-7">
+          <SegmentedControl
+            value={visibilityTab}
+            onChange={setVisibilityTab}
+            segments={[
+              { value: "all", label: "All", count: recipes.length },
+              { value: "public", label: "Public", count: stats.publicCount },
+              { value: "private", label: "Private", count: stats.privateCount },
+            ]}
+          />
+          <SearchBar
+            className="mt-4"
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder="Search your recipes…"
+            accessibilityLabel="Search your recipes"
+          />
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            className="-mx-5 mt-3"
+            contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}
+            keyboardShouldPersistTaps="handled"
+            accessibilityLabel="Sort recipes"
+          >
+            {SORT_OPTIONS.map((opt) => (
+              <Chip
+                key={opt.value}
+                size="sm"
+                label={opt.label}
+                active={sortBy === opt.value}
+                onPress={() => {
+                  haptics.select();
+                  setSortBy(opt.value);
+                }}
+              />
+            ))}
+          </ScrollView>
+        </View>
       ) : null}
 
       <View className="mt-6">
@@ -165,12 +240,20 @@ export default function MyRecipesScreen() {
             description="That dish everyone asks you to make? Start there."
             actions={[{ label: "Create a recipe", icon: "add", onPress: () => router.push("/(tabs)/create") }]}
           />
-        ) : filtered.length === 0 ? (
+        ) : visibilityFiltered.length === 0 ? (
           <StatusView
             compact
             icon={visibilityTab === "private" ? "lock-closed-outline" : "earth-outline"}
             title={`No ${visibilityTab} recipes`}
             description={visibilityTab === "private" ? "Make a recipe private from Edit to keep it just for you." : "Publish a recipe to share it with everyone."}
+          />
+        ) : filtered.length === 0 ? (
+          <StatusView
+            compact
+            icon="search-outline"
+            title="No matching recipes"
+            description="Try a different search term."
+            actions={[{ label: "Clear search", variant: "outline", onPress: () => setSearchQuery("") }]}
           />
         ) : (
           <View className="gap-5">

@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { HealthBadge, MatchResult, PublicUser, RecipeDetail, RecipeSummary, StructuredRecipe, User } from './types';
+import type { HealthBadge, MatchResult, PublicUser, RecipeDetail, RecipeSummary, StructuredRecipe, TagStat, User } from './types';
 import type { CommentData } from '@/components/CommentThread';
 
 // Set in apps/mobile/.env (see .env.example). Expo inlines EXPO_PUBLIC_* at
@@ -244,6 +244,11 @@ export const api = {
     if (params?.page) query.append("page", String(params.page));
     if (params?.limit) query.append("limit", String(params.limit));
     return request<RecipeSummary[]>(`/recipes?${query}`);
+  },
+
+  /** Exact tag counts across the whole catalogue (discovery categories). */
+  getTagStats(limit = 60) {
+    return request<TagStat[]>(`/recipes/tags?limit=${limit}`);
   },
 
   getRecipe(id: string) {

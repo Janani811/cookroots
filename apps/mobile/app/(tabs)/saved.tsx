@@ -6,24 +6,47 @@ import { AuthGate } from "@/components/AuthGate";
 import { AllSavedCard, COLLECTION_CARD_WIDTH, CollectionCard, NewCollectionCard } from "@/components/saved/CollectionCard";
 import { SavedRecipeCard } from "@/components/saved/SavedRecipeCard";
 import { Button } from "@/components/ui/Button";
+import { Chip } from "@/components/ui/Chip";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/IconButton";
 import { Input } from "@/components/ui/Input";
 import { Sheet } from "@/components/ui/Modal";
+import { SearchBar } from "@/components/ui/SearchBar";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Text } from "@/components/ui/Text";
 import { api, type RecipeCollection } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { capitalize } from "@/lib/format";
+import { haptics } from "@/lib/haptics";
 import { useSaved } from "@/lib/saved-context";
 import { useColors } from "@/lib/theme-context";
 import { useToast } from "@/lib/toast-context";
-import type { RecipeSummary } from "@/lib/types";
+import type { Difficulty, RecipeSummary } from "@/lib/types";
 
 const ALL = "all";
 const GUTTER = 20;
 const COLUMN_GAP = 14;
+const QUICK_MINUTES = 30;
+
+type SavedFilters = { difficulty: "" | Difficulty; diet: "" | "vegetarian" | "vegan"; quick: boolean };
+const NO_FILTERS: SavedFilters = { difficulty: "", diet: "", quick: false };
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+function matchesSavedQuery(recipe: RecipeSummary, query: string): boolean {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return true;
+  const haystack = [
+    recipe.title,
+    recipe.description ?? "",
+    recipe.author?.name ?? "",
+    ...(recipe.tags ?? []),
+    ...(recipe.ingredients?.map((i) => i.name) ?? []),
+  ]
+    .join(" ")
+    .toLowerCase();
+  return words.every((w) => haystack.includes(w));
+}
 
 /** Small, centred message used for the empty / error states inside the list. */
 function InlineState({
@@ -88,6 +111,8 @@ export default function SavedScreen() {
   const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingCollection, setLoadingCollection] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [filters, setFilters] = useState<SavedFilters>(NO_FILTERS);
   // One sheet for both "new" and "rename" (null = closed).
   const [nameModal, setNameModal] = useState<{ mode: "create" | "rename"; value: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -258,6 +283,23 @@ export default function SavedScreen() {
     [visibleSaved]
   );
 
+  const currentCollection = collections.find((c) => c.id === selected);
+  const baseRecipes = useMemo(
+    () => (currentCollection ? collectionRecipes.filter((r) => isSaved(r.id)) : visibleSaved),
+    [currentCollection, collectionRecipes, visibleSaved, isSaved]
+  );
+  const anyFilter = !!(filters.difficulty || filters.diet || filters.quick);
+  const filtering = !!searchQuery.trim() || anyFilter;
+  const recipes = useMemo(() => {
+    return baseRecipes.filter((r) => {
+      if (!matchesSavedQuery(r, searchQuery)) return false;
+      if (filters.difficulty && r.difficulty !== filters.difficulty) return false;
+      if (filters.diet && !r.badges?.includes(filters.diet)) return false;
+      if (filters.quick && (!r.cookingTimeMinutes || r.cookingTimeMinutes > QUICK_MINUTES)) return false;
+      return true;
+    });
+  }, [baseRecipes, searchQuery, filters]);
+
   if (!authLoading && !user) {
     return (
       <AuthGate
@@ -272,10 +314,19 @@ export default function SavedScreen() {
     );
   }
 
-  const currentCollection = collections.find((c) => c.id === selected);
-  const recipes = currentCollection ? collectionRecipes.filter((r) => isSaved(r.id)) : visibleSaved;
   const showSkeleton = loading || authLoading || (!!currentCollection && loadingCollection);
   const ready = !loading && !failed;
+
+  function setFilter(patch: Partial<SavedFilters>) {
+    haptics.select();
+    setFilters((prev) => ({ ...prev, ...patch }));
+  }
+
+  function clearSearchAndFilters() {
+    haptics.select();
+    setSearchQuery("");
+    setFilters(NO_FILTERS);
+  }
 
   const header = (
     <View>
@@ -356,7 +407,11 @@ export default function SavedScreen() {
           </Text>
           {ready && !showSkeleton ? (
             <Text variant="caption" tone="muted" className="mt-0.5">
-              {currentCollection ? plural(recipes.length, "recipe") : "Tap the ⋯ on a recipe to remove it"}
+              {filtering
+                ? `${plural(recipes.length, "match")} of ${baseRecipes.length}`
+                : currentCollection
+                  ? plural(recipes.length, "recipe")
+                  : "Tap the ⋯ on a recipe to remove it"}
             </Text>
           ) : null}
         </View>
@@ -375,6 +430,40 @@ export default function SavedScreen() {
           </>
         ) : null}
       </View>
+
+      {ready && baseRecipes.length > 0 ? (
+        <View className="mb-5">
+          <SearchBar
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder="Search saved recipes…"
+            accessibilityLabel="Search saved recipes"
+          />
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={{ marginHorizontal: -GUTTER }}
+            className="mt-3"
+            contentContainerStyle={{ paddingHorizontal: GUTTER, gap: 8 }}
+            keyboardShouldPersistTaps="handled"
+            accessibilityLabel="Quick filters"
+          >
+            <Chip size="sm" label="All" active={!anyFilter} onPress={() => setFilter(NO_FILTERS)} />
+            <Chip size="sm" icon="flash-outline" label="Quick meals" active={filters.quick} onPress={() => setFilter({ quick: !filters.quick })} />
+            <Chip size="sm" label="Easy" active={filters.difficulty === "easy"} onPress={() => setFilter({ difficulty: filters.difficulty === "easy" ? "" : "easy" })} />
+            {(["vegetarian", "vegan"] as const).map((diet) => (
+              <Chip
+                key={diet}
+                size="sm"
+                icon="leaf-outline"
+                label={capitalize(diet)}
+                active={filters.diet === diet}
+                onPress={() => setFilter({ diet: filters.diet === diet ? "" : diet })}
+              />
+            ))}
+          </ScrollView>
+        </View>
+      ) : null}
     </View>
   );
 
@@ -395,6 +484,15 @@ export default function SavedScreen() {
             load();
           },
         }}
+      />
+    );
+  } else if (filtering && baseRecipes.length > 0) {
+    empty = (
+      <InlineState
+        icon="search-outline"
+        title="No matching saved recipes"
+        description="Try a different search or clear your quick filters."
+        action={{ label: "Clear filters", icon: "close", onPress: clearSearchAndFilters }}
       />
     );
   } else if (currentCollection) {
@@ -435,6 +533,8 @@ export default function SavedScreen() {
         ItemSeparatorComponent={() => <View style={{ height: 22 }} />}
         ListHeaderComponent={header}
         ListEmptyComponent={empty}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: 32, paddingHorizontal: GUTTER }}
         showsVerticalScrollIndicator={false}
         initialNumToRender={8}
