@@ -1,36 +1,63 @@
-import { Text, View } from "react-native";
-import { Button } from "@/components/ui/Button";
+import { View } from "react-native";
+import { Button, type ButtonVariant } from "@/components/ui/Button";
+import { Icon, type IconName } from "@/components/ui/Icon";
+import { Text } from "@/components/ui/Text";
+import { cn } from "@/lib/cn";
 
-type Action = { label: string; onPress: () => void; variant?: "primary" | "outline" };
+type Action = { label: string; onPress: () => void; variant?: ButtonVariant; icon?: IconName };
 
 /**
- * Friendly full-area message for "not found", "couldn't load", and empty
- * states, with optional actions (e.g. Try again / Go back).
+ * Friendly message for empty, "not found" and "couldn't load" states, with an
+ * illustrated icon medallion and optional actions.
  */
 export function StatusView({
-  emoji,
+  icon = "restaurant-outline",
   title,
   description,
   actions = [],
+  compact = false,
+  tone = "primary",
+  className,
 }: {
-  emoji: string;
+  icon?: IconName;
   title: string;
   description?: string;
   actions?: Action[];
+  /** Inline (inside a list) rather than filling the screen. */
+  compact?: boolean;
+  tone?: "primary" | "secondary" | "accent";
+  className?: string;
 }) {
+  const medallion = { primary: "bg-primary-soft", secondary: "bg-secondary-soft", accent: "bg-accent-soft" }[tone];
+  const iconColor = { primary: "primary", secondary: "secondary", accent: "onAccent" }[tone];
+
   return (
-    <View className="flex-1 items-center justify-center px-8 py-16">
-      <View className="mb-5 h-24 w-24 items-center justify-center rounded-full bg-primary-50 dark:bg-primary-900/40">
-        <Text className="text-5xl">{emoji}</Text>
+    <View
+      className={cn("items-center justify-center px-8", compact ? "py-10" : "flex-1 py-16", className)}
+      accessibilityRole="summary"
+    >
+      <View className={cn("mb-5 h-20 w-20 items-center justify-center rounded-full", medallion)}>
+        <View className="absolute h-[104px] w-[104px] rounded-full border border-line" />
+        <Icon name={icon} size={34} color={iconColor} />
       </View>
-      <Text className="mb-2 text-center text-xl font-bold text-neutral-900 dark:text-neutral-50">{title}</Text>
+      <Text variant="heading" className="mb-2 text-center">
+        {title}
+      </Text>
       {description ? (
-        <Text className="mb-6 text-center text-neutral-500 dark:text-neutral-400">{description}</Text>
+        <Text variant="body" tone="muted" className="mb-6 max-w-xs text-center">
+          {description}
+        </Text>
       ) : null}
       {actions.length > 0 ? (
-        <View className="w-full max-w-xs gap-2">
-          {actions.map((a) => (
-            <Button key={a.label} variant={a.variant ?? "primary"} onPress={a.onPress}>
+        <View className="w-full max-w-xs items-stretch gap-2.5">
+          {actions.map((a, i) => (
+            <Button
+              key={a.label}
+              variant={a.variant ?? (i === 0 ? "primary" : "outline")}
+              icon={a.icon}
+              onPress={a.onPress}
+              fullWidth
+            >
               {a.label}
             </Button>
           ))}

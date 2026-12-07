@@ -1,34 +1,42 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { Text, View } from "react-native";
-import { Badge } from "@/components/ui/Badge";
+import { View } from "react-native";
+import { CreateSteps } from "@/components/create/CreateSteps";
+import { MethodSteps, RecipeFacts } from "@/components/recipe/RecipeDetailParts";
+import { RecipeImage } from "@/components/recipe/RecipeImage";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
+import { Icon } from "@/components/ui/Icon";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
+import { SectionHeader } from "@/components/ui/SectionHeader";
+import { StickyFooter } from "@/components/ui/StickyFooter";
+import { Text } from "@/components/ui/Text";
 import { api } from "@/lib/api";
 import { useCreateRecipe } from "@/lib/create-recipe-context";
+import { useToast } from "@/lib/toast-context";
 
+/** Step 3: see it the way readers will, then publish. */
 export default function CreateDetailsScreen() {
   const { state, reset } = useCreateRecipe();
+  const toast = useToast();
   const [loading, setLoading] = useState(false);
 
   async function handlePublish() {
     if (!state.title.trim()) {
-      alert("Recipe title is required");
+      toast.error("Recipe title is required");
       return;
     }
     if (state.ingredients.length === 0) {
-      alert("At least one ingredient is required");
+      toast.error("At least one ingredient is required");
       return;
     }
     if (state.steps.length === 0) {
-      alert("At least one step is required");
+      toast.error("At least one step is required");
       return;
     }
 
     setLoading(true);
     try {
-      await api.createRecipe({
+      const created = await api.createRecipe({
         title: state.title,
         description: state.description,
         difficulty: state.difficulty,
@@ -38,69 +46,93 @@ export default function CreateDetailsScreen() {
         cookingTimeMinutes: state.cookingTimeMinutes,
       });
       reset();
-      alert("Recipe published successfully!");
-      router.replace("/(tabs)/dashboard");
-    } catch {
-      alert("Failed to create recipe. Please try again.");
+      toast.success("Published! Your recipe is live");
+      if (created?.id) router.replace(`/recipes/${created.id}`);
+      else router.replace("/my-recipes");
+    } catch (err) {
+      toast.fromError(err, "Couldn't publish the recipe. Please try again.");
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <ScreenContainer>
-      <Text className="text-2xl font-bold text-neutral-900 dark:text-neutral-50">Final Review</Text>
-      <Text className="mt-1 text-neutral-600 dark:text-neutral-400">Check your recipe one more time before publishing</Text>
+    <View className="flex-1 bg-background">
+      <ScreenContainer>
+        <CreateSteps current={3} />
+        <Text variant="title" className="mt-7">
+          Ready to share?
+        </Text>
+        <Text variant="body" tone="soft" className="mt-2">
+          This is how cooks will see it. You can edit anytime after publishing.
+        </Text>
 
-      <Card className="mt-6 bg-neutral-50 dark:bg-neutral-900">
-        <Text className="text-lg font-semibold text-neutral-900 dark:text-neutral-50">{state.title}</Text>
-        {state.description ? <Text className="mt-2 text-sm text-neutral-600 dark:text-neutral-400">{state.description}</Text> : null}
-        <View className="mt-3 flex-row flex-wrap gap-2">
-          <Badge tone="primary">{state.difficulty}</Badge>
-          {state.tags.map((tag) => (
-            <Badge key={tag}>{`#${tag}`}</Badge>
+        <View className="mt-6 overflow-hidden rounded-media bg-surface">
+          <RecipeImage id={state.title || "draft"} title={state.title || "Recipe"} imageUrl={null} className="h-44 w-full" initialSize={72} />
+          <View className="p-5">
+            {state.tags.length > 0 ? (
+              <Text variant="overline" tone="secondary">
+                {state.tags.slice(0, 3).join(" · ")}
+              </Text>
+            ) : null}
+            <Text variant="title" className="mt-1.5">
+              {state.title || "Untitled recipe"}
+            </Text>
+            {state.description ? (
+              <Text variant="body" tone="soft" className="mt-2">
+                {state.description}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+
+        <View className="mt-4">
+          <RecipeFacts
+            minutes={state.cookingTimeMinutes}
+            difficulty={state.difficulty}
+            ingredients={state.ingredients.length}
+            steps={state.steps.length}
+          />
+        </View>
+
+        <SectionHeader title="Ingredients" className="mt-8" />
+        <View className="mt-3 rounded-card bg-surface px-4">
+          {state.ingredients.map((ing, idx) => (
+            <View
+              key={idx}
+              className={`flex-row items-center justify-between gap-4 py-3 ${idx < state.ingredients.length - 1 ? "border-b border-line" : ""}`}
+            >
+              <Text variant="body" className="flex-1">
+                {ing.name}
+              </Text>
+              <Text variant="label" tone="soft">
+                {ing.quantity}
+              </Text>
+            </View>
           ))}
         </View>
-      </Card>
 
-      {state.cookingTimeMinutes ? (
-        <View className="mt-4 rounded-lg bg-primary-50 dark:bg-primary-900 p-3">
-          <Text className="text-sm text-primary-700">⏱️ {state.cookingTimeMinutes} minutes cooking time</Text>
+        <SectionHeader title="Method" className="mt-8" />
+        <View className="mt-4">
+          <MethodSteps steps={state.steps} />
         </View>
-      ) : null}
 
-      <Text className="mt-6 text-lg font-semibold text-neutral-900 dark:text-neutral-50">
-        Ingredients ({state.ingredients.length})
-      </Text>
-      <View className="mt-2 gap-1">
-        {state.ingredients.map((ing, idx) => (
-          <View key={idx} className="flex-row items-center gap-2">
-            <Text className="text-neutral-900 dark:text-neutral-50">☐</Text>
-            <Text className="text-sm text-neutral-700 dark:text-neutral-300">
-              {ing.quantity} {ing.name}
-            </Text>
-          </View>
-        ))}
-      </View>
+        <View className="mt-6 flex-row items-start gap-3 rounded-card bg-primary-soft p-4">
+          <Icon name="camera-outline" size={18} color="primary" />
+          <Text variant="bodySm" tone="primary" className="flex-1">
+            Add a cover photo and choose who can see it from Edit once it's published.
+          </Text>
+        </View>
+      </ScreenContainer>
 
-      <Text className="mt-6 text-lg font-semibold text-neutral-900 dark:text-neutral-50">Steps ({state.steps.length})</Text>
-      <View className="mt-2 gap-2">
-        {state.steps.map((step, idx) => (
-          <View key={idx} className="flex-row gap-2">
-            <Text className="font-semibold text-neutral-900 dark:text-neutral-50">{idx + 1}.</Text>
-            <Text className="flex-1 text-sm text-neutral-700 dark:text-neutral-300">{step.instructionText}</Text>
-          </View>
-        ))}
-      </View>
-
-      <View className="mt-6 flex-row gap-3 border-t border-neutral-200 dark:border-neutral-800 pt-4">
-        <Button className="flex-1" variant="outline" onPress={() => router.back()}>
-          ← Edit
+      <StickyFooter>
+        <Button variant="outline" size="lg" onPress={() => router.back()} accessibilityLabel="Back to editing">
+          Edit
         </Button>
-        <Button className="flex-1" onPress={handlePublish} loading={loading}>
-          {loading ? "Publishing..." : "🚀 Publish"}
+        <Button size="lg" className="flex-1" fullWidth icon="paper-plane-outline" onPress={handlePublish} loading={loading}>
+          Publish recipe
         </Button>
-      </View>
-    </ScreenContainer>
+      </StickyFooter>
+    </View>
   );
 }

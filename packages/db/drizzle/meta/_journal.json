@@ -71,6 +71,34 @@
       "when": 1795544412783,
       "tag": "0009_amazing_texas_twister",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796629511228,
+      "tag": "0010_add_query_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796633844585,
+      "tag": "0011_search_trigram_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796634122672,
+      "tag": "0012_sessions",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796634697096,
+      "tag": "0013_email_verification",
+      "breakpoints": true
     }
   ]
 }

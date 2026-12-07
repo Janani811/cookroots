@@ -1,27 +1,34 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { Alert, Pressable, Text, TextInput, View } from "react-native";
+import { Alert, View } from "react-native";
+import { CreateSteps } from "@/components/create/CreateSteps";
+import { EditorSection, IngredientEditor, StepEditor, TagEditor } from "@/components/recipe-editor/EditorParts";
 import { Button } from "@/components/ui/Button";
-import { Chip } from "@/components/ui/Chip";
+import { Icon } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
+import { PressableScale } from "@/components/ui/PressableScale";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { StickyFooter } from "@/components/ui/StickyFooter";
+import { Text } from "@/components/ui/Text";
 import { api } from "@/lib/api";
 import { useCreateRecipe } from "@/lib/create-recipe-context";
+import { DIFFICULTY_LABEL } from "@/lib/format";
+import { useToast } from "@/lib/toast-context";
+import type { Difficulty } from "@/lib/types";
 
-const DIFFICULTIES = ["easy", "medium", "hard"] as const;
-
-const fieldClass =
-  "rounded-md border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 px-2 py-1.5 text-sm text-neutral-900 dark:text-neutral-100";
-
+/** Step 2: review and correct what the AI produced (or build it by hand). */
 export default function CreatePreviewScreen() {
   const { state, update, resetRecipeFields } = useCreateRecipe();
-  const [loading, setLoading] = useState(false);
-  const [newIngredientQty, setNewIngredientQty] = useState("");
-  const [newIngredientName, setNewIngredientName] = useState("");
-  const [newStepText, setNewStepText] = useState("");
+  const toast = useToast();
+  const [improving, setImproving] = useState(false);
+  const [polishingIdx, setPolishingIdx] = useState<number | null>(null);
+  const [titleError, setTitleError] = useState<string | null>(null);
+  const language = state.language === "auto" ? undefined : state.language;
+  const fromAI = state.inputMethod !== "manual";
 
   async function handleImprove() {
-    setLoading(true);
+    setImproving(true);
     try {
       const result = await api.improveRecipe(
         JSON.stringify({
@@ -33,7 +40,7 @@ export default function CreatePreviewScreen() {
           steps: state.steps,
           cookingTimeMinutes: state.cookingTimeMinutes,
         }),
-        state.language === "auto" ? undefined : state.language
+        language
       );
       update({
         title: result.improved.title,
@@ -42,199 +49,164 @@ export default function CreatePreviewScreen() {
         steps: result.improved.steps,
         difficulty: result.improved.difficulty || "medium",
         tags: result.improved.tags,
-        cookingTimeMinutes: result.improved.cookingTimeMinutes,
+        cookingTimeMinutes: result.improved.cookingTimeMinutes ?? null,
       });
-      alert("Recipe improved successfully!");
-    } catch {
-      alert("Failed to improve recipe. Please try again.");
+      toast.success("Recipe improved — have a look");
+    } catch (err) {
+      toast.fromError(err, "Couldn't improve the recipe. Please try again.");
     } finally {
-      setLoading(false);
+      setImproving(false);
     }
   }
 
-  function updateIngredient(index: number, field: "name" | "quantity", value: string) {
-    update({
-      ingredients: state.ingredients.map((ing, i) => (i === index ? { ...ing, [field]: value } : ing)),
-    });
+  async function handlePolish(idx: number) {
+    const target = state.steps[idx];
+    if (!target?.instructionText.trim()) return;
+    setPolishingIdx(idx);
+    try {
+      const { text } = await api.polishStep(target.instructionText, language);
+      update({ steps: state.steps.map((s, i) => (i === idx ? { ...s, instructionText: text } : s)) });
+    } catch (err) {
+      toast.fromError(err, "Couldn't polish that step");
+    } finally {
+      setPolishingIdx(null);
+    }
   }
 
-  function removeIngredient(index: number) {
-    update({ ingredients: state.ingredients.filter((_, i) => i !== index) });
-  }
-
-  function addIngredient() {
-    if (!newIngredientName.trim()) return;
-    update({
-      ingredients: [
-        ...state.ingredients,
-        { name: newIngredientName.trim(), quantity: newIngredientQty.trim() },
-      ],
-    });
-    setNewIngredientQty("");
-    setNewIngredientName("");
-  }
-
-  function updateStep(index: number, value: string) {
-    update({
-      steps: state.steps.map((s, i) => (i === index ? { ...s, instructionText: value } : s)),
-    });
-  }
-
-  function removeStep(index: number) {
-    update({
-      steps: state.steps.filter((_, i) => i !== index).map((s, i) => ({ ...s, stepNumber: i + 1 })),
-    });
-  }
-
-  function addStep() {
-    if (!newStepText.trim()) return;
-    update({
-      steps: [...state.steps, { stepNumber: state.steps.length + 1, instructionText: newStepText.trim() }],
-    });
-    setNewStepText("");
+  function handleContinue() {
+    if (!state.title.trim()) {
+      setTitleError("Give your recipe a name.");
+      toast.error("Your recipe needs a title");
+      return;
+    }
+    if (state.ingredients.length === 0) {
+      toast.error("Add at least one ingredient");
+      return;
+    }
+    if (state.steps.length === 0) {
+      toast.error("Add at least one step");
+      return;
+    }
+    router.push("/create/details");
   }
 
   function confirmReset() {
     Alert.alert(
-      "Reset this recipe?",
-      "This clears the title, description, ingredients, tags, and steps you've entered so far. This can't be undone.",
+      "Start this recipe over?",
+      "This clears the title, description, ingredients, tags and steps you've entered so far. This can't be undone.",
       [
         { text: "Cancel", style: "cancel" },
-        { text: "Reset", style: "destructive", onPress: () => resetRecipeFields() },
+        { text: "Clear", style: "destructive", onPress: () => resetRecipeFields() },
       ]
     );
   }
 
   return (
-    <ScreenContainer>
-      <Text className="text-2xl font-bold text-neutral-900 dark:text-neutral-50">Preview</Text>
-      <Text className="mt-1 text-neutral-600 dark:text-neutral-400">
-        {state.inputMethod === "manual"
-          ? "Fill in your recipe details below, then continue when you're ready."
-          : "Check and edit your recipe details before saving."}
-      </Text>
+    <View className="flex-1 bg-background">
+      <ScreenContainer>
+        <CreateSteps current={2} />
 
-      <View className="mt-6 gap-4">
-        <Input label="Title" value={state.title} onChangeText={(text) => update({ title: text })} />
-        <Input
-          label="Description"
-          value={state.description}
-          onChangeText={(text) => update({ description: text })}
-          multiline
-        />
-      </View>
+        <Text variant="title" className="mt-7">
+          {fromAI ? "Here's your recipe" : "Write your recipe"}
+        </Text>
+        <Text variant="body" tone="soft" className="mt-2">
+          {fromAI
+            ? "AI did the first draft. Read it through and fix anything it got wrong — you know this dish best."
+            : "Add the essentials. You can polish individual steps with AI if you want a hand."}
+        </Text>
 
-      <Text className="mt-4 text-sm font-medium text-neutral-700 dark:text-neutral-300">Difficulty</Text>
-      <View className="mt-2 flex-row gap-2">
-        {DIFFICULTIES.map((d) => (
-          <Chip
-            key={d}
-            label={d}
-            active={state.difficulty === d}
-            onPress={() => update({ difficulty: d })}
-            className="flex-1"
+        {fromAI ? (
+          <PressableScale
+            onPress={handleImprove}
+            disabled={improving}
+            accessibilityRole="button"
+            accessibilityLabel="Improve the whole recipe with AI"
+            className="mt-5 flex-row items-center gap-3.5 rounded-card bg-accent-soft p-4"
+          >
+            <View className="h-10 w-10 items-center justify-center rounded-full bg-accent">
+              <Icon name="sparkles" size={18} color="onAccent" />
+            </View>
+            <View className="flex-1">
+              <Text variant="label" tone="none" className="text-on-accent">
+                {improving ? "Improving your recipe…" : "Improve with AI"}
+              </Text>
+              <Text variant="caption" tone="none" className="text-on-accent opacity-80">
+                Clearer steps, consistent quantities, better tags.
+              </Text>
+            </View>
+            <Icon name="arrow-forward" size={18} color="onAccent" />
+          </PressableScale>
+        ) : null}
+
+        <EditorSection icon="document-text-outline" title="The basics" className="mt-6">
+          <Input
+            label="Title"
+            placeholder="e.g. Grandma's coconut fish curry"
+            value={state.title}
+            onChangeText={(title) => {
+              if (titleError) setTitleError(null);
+              update({ title });
+            }}
+            error={titleError}
           />
-        ))}
-      </View>
-
-      <Text className="mt-6 text-lg font-semibold text-neutral-900 dark:text-neutral-50">
-        Ingredients ({state.ingredients.length})
-      </Text>
-      <View className="mt-2 gap-2">
-        {state.ingredients.map((ing, idx) => (
-          <View key={idx} className="flex-row items-center gap-2">
-            <TextInput
-              value={ing.quantity}
-              onChangeText={(v) => updateIngredient(idx, "quantity", v)}
-              placeholder="Qty"
-              placeholderTextColor="#9CA3AF"
-              className={`w-16 ${fieldClass}`}
-            />
-            <TextInput
-              value={ing.name}
-              onChangeText={(v) => updateIngredient(idx, "name", v)}
-              placeholder="Ingredient"
-              placeholderTextColor="#9CA3AF"
-              className={`flex-1 ${fieldClass}`}
-            />
-            <Pressable onPress={() => removeIngredient(idx)} className="px-2 py-1" hitSlop={8}>
-              <Text className="text-neutral-500 dark:text-neutral-400">✕</Text>
-            </Pressable>
-          </View>
-        ))}
-        <View className="flex-row items-center gap-2">
-          <TextInput
-            value={newIngredientQty}
-            onChangeText={setNewIngredientQty}
-            placeholder="Qty"
-            placeholderTextColor="#9CA3AF"
-            className={`w-16 ${fieldClass}`}
-          />
-          <TextInput
-            value={newIngredientName}
-            onChangeText={setNewIngredientName}
-            onSubmitEditing={addIngredient}
-            placeholder="Add an ingredient..."
-            placeholderTextColor="#9CA3AF"
-            className={`flex-1 ${fieldClass}`}
-          />
-          <Button size="sm" fullWidth={false} variant="outline" onPress={addIngredient}>
-            + Add
-          </Button>
-        </View>
-      </View>
-
-      <Text className="mt-6 text-lg font-semibold text-neutral-900 dark:text-neutral-50">
-        Steps ({state.steps.length})
-      </Text>
-      <View className="mt-2 gap-2">
-        {state.steps.map((step, idx) => (
-          <View key={idx} className="flex-row items-start gap-2">
-            <Text className="mt-2 text-sm font-semibold text-neutral-900 dark:text-neutral-50">
-              {idx + 1}.
-            </Text>
-            <TextInput
-              value={step.instructionText}
-              onChangeText={(v) => updateStep(idx, v)}
-              multiline
-              className={`flex-1 min-h-10 ${fieldClass}`}
-              style={{ textAlignVertical: "top" }}
-            />
-            <Pressable onPress={() => removeStep(idx)} className="mt-2 px-2 py-1" hitSlop={8}>
-              <Text className="text-neutral-500 dark:text-neutral-400">✕</Text>
-            </Pressable>
-          </View>
-        ))}
-        <View className="flex-row items-start gap-2">
-          <TextInput
-            value={newStepText}
-            onChangeText={setNewStepText}
-            placeholder="Add a step..."
-            placeholderTextColor="#9CA3AF"
+          <Input
+            className="mt-4"
+            label="Description"
+            placeholder="Where's it from? What makes it special?"
+            value={state.description}
+            onChangeText={(description) => update({ description })}
             multiline
-            className={`flex-1 min-h-10 ${fieldClass}`}
-            style={{ textAlignVertical: "top" }}
           />
-          <Button size="sm" fullWidth={false} variant="outline" onPress={addStep}>
-            + Add
-          </Button>
-        </View>
-      </View>
+        </EditorSection>
 
-      <View className="mt-6 gap-3">
-        <View className="flex-row gap-3">
-          <Button className="flex-1" variant="outline" onPress={() => router.back()}>
-            ← Back
-          </Button>
-          <Button className="flex-1" variant="outline" onPress={handleImprove} loading={loading}>
-            {loading ? "Improving..." : "✨ Improve"}
-          </Button>
-        </View>
-        <Button onPress={() => router.push("/create/details")}>Continue to Details →</Button>
-        <Button variant="ghost" onPress={confirmReset}>
-          🗑️ Reset recipe
+        <EditorSection icon="options-outline" title="Details" className="mt-4">
+          <Text variant="label" tone="soft" className="mb-2">
+            Difficulty
+          </Text>
+          <SegmentedControl<Difficulty>
+            value={state.difficulty}
+            onChange={(difficulty) => update({ difficulty })}
+            segments={(["easy", "medium", "hard"] as const).map((d) => ({ value: d, label: DIFFICULTY_LABEL[d] }))}
+          />
+          <Input
+            className="mt-4"
+            label="Total time (minutes)"
+            icon="time-outline"
+            keyboardType="number-pad"
+            placeholder="e.g. 45"
+            value={state.cookingTimeMinutes ? String(state.cookingTimeMinutes) : ""}
+            onChangeText={(v) => {
+              const n = parseInt(v.replace(/\D/g, ""), 10);
+              update({ cookingTimeMinutes: Number.isFinite(n) && n > 0 ? n : null });
+            }}
+          />
+          <Text variant="label" tone="soft" className="mb-2 mt-4">
+            Tags
+          </Text>
+          <TagEditor tags={state.tags} onChange={(tags) => update({ tags })} />
+        </EditorSection>
+
+        <EditorSection icon="basket-outline" title="Ingredients" subtitle={`${state.ingredients.length} added`} className="mt-4">
+          <IngredientEditor ingredients={state.ingredients} onChange={(ingredients) => update({ ingredients })} />
+        </EditorSection>
+
+        <EditorSection icon="list-outline" title="Method" subtitle={`${state.steps.length} steps`} className="mt-4">
+          <StepEditor steps={state.steps} onChange={(steps) => update({ steps })} onPolish={handlePolish} polishingIndex={polishingIdx} />
+        </EditorSection>
+
+        <Button variant="ghost" icon="refresh" className="mt-6 self-center" onPress={confirmReset}>
+          Clear and start over
         </Button>
-      </View>
-    </ScreenContainer>
+      </ScreenContainer>
+
+      <StickyFooter>
+        <Button variant="outline" size="lg" onPress={() => router.back()} accessibilityLabel="Back to capture">
+          Back
+        </Button>
+        <Button size="lg" className="flex-1" fullWidth iconRight="arrow-forward" onPress={handleContinue}>
+          Review & publish
+        </Button>
+      </StickyFooter>
+    </View>
   );
 }

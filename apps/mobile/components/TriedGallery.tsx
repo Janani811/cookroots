@@ -1,17 +1,28 @@
-import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import { Alert, Image, Pressable, ScrollView, Text, View } from "react-native";
+import { Alert, Image, Pressable, ScrollView, View } from "react-native";
+import { Avatar } from "@/components/ui/Avatar";
+import { Icon } from "@/components/ui/Icon";
+import { PressableScale } from "@/components/ui/PressableScale";
+import { SectionHeader } from "@/components/ui/SectionHeader";
+import { Text } from "@/components/ui/Text";
 import type { TriedPost } from "@/lib/api";
+import { formatRelative } from "@/lib/format";
+import { sizedImage } from "@/lib/images";
 
-/** Horizontal "Who tried it" strip on the recipe detail screen. */
+/** "Cooked by the community" strip: photos and notes from people who made it. */
 export function TriedGallery({
   posts,
   currentUserId,
   onDelete,
+  onAdd,
+  hasOwnPost,
 }: {
   posts: TriedPost[];
   currentUserId?: string;
   onDelete: (postId: string) => void;
+  /** Opens the "I made this" sheet. */
+  onAdd?: () => void;
+  hasOwnPost?: boolean;
 }) {
   function confirmDelete(postId: string) {
     Alert.alert("Delete post", "Delete your tried-it post?", [
@@ -21,60 +32,88 @@ export function TriedGallery({
   }
 
   return (
-    <View className="mt-6">
-      <Text className="text-lg font-semibold text-neutral-900 dark:text-neutral-50">
-        Who tried it ({posts.length})
-      </Text>
-      {posts.length === 0 ? (
-        <Text className="mt-3 text-neutral-500 dark:text-neutral-400">
-          No one has tried this yet. Be the first!
-        </Text>
-      ) : (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mt-3" contentContainerStyle={{ gap: 12 }}>
-          {posts.map((post) => (
-            <View
-              key={post.id}
-              className="w-56 overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900"
-            >
+    <View>
+      <SectionHeader
+        kicker="Cooked by the community"
+        title={posts.length ? `${posts.length} ${posts.length === 1 ? "cook" : "cooks"} made this` : "Made this?"}
+      />
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        className="-mx-5 mt-4"
+        contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}
+      >
+        {onAdd ? (
+          <PressableScale
+            onPress={onAdd}
+            accessibilityRole="button"
+            accessibilityLabel={hasOwnPost ? "Edit your tried-it post" : "Share your version"}
+            className="w-40 items-center justify-center rounded-card border border-dashed border-line-strong px-4"
+            style={{ minHeight: 200 }}
+          >
+            <View className="h-12 w-12 items-center justify-center rounded-full bg-secondary-soft">
+              <Icon name={hasOwnPost ? "create-outline" : "camera-outline"} size={22} color="secondary" />
+            </View>
+            <Text variant="label" className="mt-3 text-center">
+              {hasOwnPost ? "Edit your post" : "Share your version"}
+            </Text>
+            <Text variant="caption" tone="muted" className="mt-1 text-center">
+              {hasOwnPost ? "Update your photo or notes" : "A photo, a rating, a tip"}
+            </Text>
+          </PressableScale>
+        ) : null}
+
+        {posts.map((post) => {
+          const mine = post.user.id === currentUserId;
+          return (
+            <View key={post.id} className="w-56 overflow-hidden rounded-card bg-surface">
               {post.imageUrl ? (
-                <Image source={{ uri: post.imageUrl }} className="h-40 w-full" resizeMode="cover" />
-              ) : null}
-              <View className="gap-1 p-3">
-                <View className="flex-row items-start justify-between gap-2">
-                  <Pressable className="flex-1" onPress={() => router.push(`/users/${post.user.id}`)}>
-                    <Text numberOfLines={1} className="font-semibold text-neutral-900 dark:text-neutral-50">
-                      {post.user.id === currentUserId ? "You" : post.user.name || "Anonymous"}
-                    </Text>
-                    <Text className="text-xs text-neutral-500 dark:text-neutral-400">
-                      {new Date(post.createdAt).toLocaleDateString()}
-                    </Text>
+                <Image source={{ uri: sizedImage(post.imageUrl, "gallery") }} className="h-40 w-full bg-sunken" resizeMode="cover" />
+              ) : (
+                <View className="h-20 items-center justify-center bg-primary-soft">
+                  <Icon name="restaurant-outline" size={26} color="primary" />
+                </View>
+              )}
+              <View className="gap-1.5 p-3.5">
+                <View className="flex-row items-center gap-2">
+                  <Pressable
+                    className="flex-1 flex-row items-center gap-2"
+                    onPress={() => router.push(`/users/${post.user.id}`)}
+                    accessibilityRole="button"
+                  >
+                    <Avatar uri={post.user.profileImage} name={post.user.name} size="xs" />
+                    <View className="flex-1">
+                      <Text variant="label" numberOfLines={1} className="text-[13px] leading-[17px]">
+                        {mine ? "You" : post.user.name || "Anonymous"}
+                      </Text>
+                      <Text variant="caption" tone="muted" className="text-[11px]">
+                        {formatRelative(post.createdAt)}
+                      </Text>
+                    </View>
                   </Pressable>
-                  {post.user.id === currentUserId && (
-                    <Pressable
-                      onPress={() => confirmDelete(post.id)}
-                      hitSlop={8}
-                      accessibilityLabel="Delete your post"
-                    >
-                      <MaterialCommunityIcons name="trash-can-outline" size={18} color="#9CA3AF" />
+                  {mine && (
+                    <Pressable onPress={() => confirmDelete(post.id)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Delete your post">
+                      <Icon name="trash-outline" size={17} color="muted" />
                     </Pressable>
                   )}
                 </View>
                 {post.rating ? (
-                  <Text className="text-sm text-amber-500">
-                    {"★".repeat(post.rating)}
-                    <Text className="text-neutral-300 dark:text-neutral-600">{"★".repeat(5 - post.rating)}</Text>
-                  </Text>
+                  <View className="flex-row gap-0.5" accessibilityLabel={`${post.rating} out of 5 stars`}>
+                    {[1, 2, 3, 4, 5].map((s) => (
+                      <Icon key={s} name={s <= (post.rating ?? 0) ? "star" : "star-outline"} size={12} color={s <= (post.rating ?? 0) ? "accent" : "lineStrong"} />
+                    ))}
+                  </View>
                 ) : null}
                 {post.comment ? (
-                  <Text numberOfLines={3} className="text-sm text-neutral-600 dark:text-neutral-400">
+                  <Text variant="bodySm" tone="soft" numberOfLines={3}>
                     {post.comment}
                   </Text>
                 ) : null}
               </View>
             </View>
-          ))}
-        </ScrollView>
-      )}
+          );
+        })}
+      </ScrollView>
     </View>
   );
 }

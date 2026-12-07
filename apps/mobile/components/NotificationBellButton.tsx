@@ -1,43 +1,63 @@
-import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { router } from "expo-router";
-import { useEffect, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { router, useFocusEffect } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
+import { AppState } from "react-native";
+import { IconButton } from "@/components/ui/IconButton";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
-import { useTheme } from "@/lib/theme-context";
 
 const POLL_INTERVAL_MS = 30_000;
 
-export function NotificationBellButton() {
+/** Bell with unread badge; polls while the app is in the foreground. */
+export function NotificationBellButton({ variant = "outline" }: { variant?: "outline" | "soft" | "overlay" }) {
   const { user } = useAuth();
-  const { theme } = useTheme();
   const [count, setCount] = useState(0);
 
+  const refresh = useCallback(() => {
+    if (!user) return;
+    api
+      .getUnreadNotificationCount()
+      .then((r) => setCount(r.count))
+      .catch(() => {});
+  }, [user]);
+
+  // Poll only while the app is in the foreground; catch up when it returns.
   useEffect(() => {
     if (!user) return;
-    function refresh() {
-      api
-        .getUnreadNotificationCount()
-        .then((r) => setCount(r.count))
-        .catch(() => {});
+    let interval: ReturnType<typeof setInterval> | undefined;
+
+    function start() {
+      if (interval) return;
+      refresh();
+      interval = setInterval(refresh, POLL_INTERVAL_MS);
     }
-    refresh();
-    const interval = setInterval(refresh, POLL_INTERVAL_MS);
-    return () => clearInterval(interval);
-  }, [user]);
+    function stop() {
+      clearInterval(interval);
+      interval = undefined;
+    }
+
+    if (AppState.currentState === "active") start();
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") start();
+      else stop();
+    });
+    return () => {
+      stop();
+      sub.remove();
+    };
+  }, [user, refresh]);
+
+  // Coming back to this screen (e.g. after reading notifications) updates the badge.
+  useFocusEffect(refresh);
 
   if (!user) return null;
 
   return (
-    <Pressable onPress={() => router.push("/notifications")} className="mr-4" hitSlop={8}>
-      <View>
-        <MaterialCommunityIcons name="bell-outline" size={22} color={theme === "dark" ? "#E9F2E2" : "#171717"} />
-        {count > 0 ? (
-          <View className="absolute -right-1.5 -top-1.5 min-w-4 items-center justify-center rounded-full bg-danger px-1">
-            <Text className="text-[10px] font-semibold text-white">{count > 9 ? "9+" : count}</Text>
-          </View>
-        ) : null}
-      </View>
-    </Pressable>
+    <IconButton
+      icon="notifications-outline"
+      variant={variant}
+      badge={count}
+      onPress={() => router.push("/notifications")}
+      accessibilityLabel="Notifications"
+    />
   );
 }

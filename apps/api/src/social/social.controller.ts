@@ -12,6 +12,7 @@ import {
 import { IsOptional, IsString } from 'class-validator';
 import { CurrentUser } from '../common/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { VerifiedEmailGuard } from '../auth/verified-email.guard';
 import { OptionalAuthGuard } from '../auth/optional-auth.guard';
 import {
   CommentDto,
@@ -54,7 +55,7 @@ export class SocialController {
   }
 
   @Post('comments')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, VerifiedEmailGuard)
   comment(
     @Param('recipeId') recipeId: string,
     @Body() dto: CommentBodyDto,
@@ -186,7 +187,7 @@ export class SocialController {
   }
 
   @Post('tried')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, VerifiedEmailGuard)
   tried(
     @Param('recipeId') recipeId: string,
     @Body() dto: TriedPostDto,

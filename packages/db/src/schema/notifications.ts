@@ -1,4 +1,4 @@
-import { boolean, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { recipes } from "./recipes";
 import { users } from "./users";
 
@@ -30,4 +30,9 @@ export const notifications = pgTable("notifications", {
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
-});
+}, (table) => [
+  // Bell dropdown: a user's notifications, newest first.
+  index("notifications_user_created_idx").on(table.userId, table.createdAt),
+  // Unread badge count, polled every few seconds.
+  index("notifications_user_unread_idx").on(table.userId, table.isRead),
+]);

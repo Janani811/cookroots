@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { sizedImage } from "@/lib/images";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
@@ -111,7 +112,7 @@ export default function ProfilePage() {
           <div className="h-20 w-20 rounded-full bg-primary flex items-center justify-center text-primary-foreground text-2xl font-bold overflow-hidden shrink-0">
             {user.profileImage ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={user.profileImage} alt={user.name} className="h-full w-full object-cover" />
+              <img src={sizedImage(user.profileImage, "avatarLarge")} alt={user.name} className="h-full w-full object-cover" />
             ) : (
               user.name?.charAt(0)?.toUpperCase() || "U"
             )}

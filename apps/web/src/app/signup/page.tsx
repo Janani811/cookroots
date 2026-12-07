@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { PasswordInput } from "@/components/ui/password-input";
 import {
@@ -32,7 +33,10 @@ export default function SignupPage() {
     setLoading(true);
     try {
       await signup(name, email, password);
-      router.push("/recipes/new");
+      // New accounts must verify their email before posting, so start them
+      // on Browse with a heads-up rather than on a form they can't submit.
+      toast.success(t("verifyEmail.checkInboxToast", { email }), { duration: 8000 });
+      router.push("/recipes");
     } catch {
       setError(t("signup.createAccountError"));
     } finally {

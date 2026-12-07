@@ -1,4 +1,4 @@
-import { boolean, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { recipes } from "./recipes";
 import { users } from "./users";
 
@@ -14,7 +14,7 @@ export const groceryLists = pgTable("grocery_lists", {
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
-});
+}, (table) => [index("grocery_lists_user_id_idx").on(table.userId)]);
 
 export const groceryItems = pgTable("grocery_items", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -24,4 +24,4 @@ export const groceryItems = pgTable("grocery_items", {
   name: text("name").notNull(),
   quantity: text("quantity"),
   isChecked: boolean("is_checked").notNull().default(false),
-});
+}, (table) => [index("grocery_items_list_id_idx").on(table.listId)]);

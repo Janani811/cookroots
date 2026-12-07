@@ -1,34 +1,95 @@
-import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { Link, router } from "expo-router";
-import { useEffect, useState } from "react";
-import { Alert, Pressable, Text, View } from "react-native";
-import { Card } from "@/components/ui/Card";
-import { ScreenContainer } from "@/components/ui/ScreenContainer";
-import { api, type GroceryList } from "@/lib/api";
+import { router, useFocusEffect } from "expo-router";
+import { useCallback, useState } from "react";
+import { Alert, Pressable, RefreshControl, View } from "react-native";
+import { AuthGate } from "@/components/AuthGate";
 import { RowsSkeleton } from "@/components/Skeletons";
+import { StatusView } from "@/components/StatusView";
+import { IconButton } from "@/components/ui/IconButton";
+import { Icon } from "@/components/ui/Icon";
+import { ProgressBar } from "@/components/ui/ProgressBar";
+import { ScreenContainer } from "@/components/ui/ScreenContainer";
+import { Text } from "@/components/ui/Text";
+import { api, type GroceryList } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { formatRelative } from "@/lib/format";
+import { haptics } from "@/lib/haptics";
+import { useToast } from "@/lib/toast-context";
 
+function ListCard({ list, onDelete, deleting }: { list: GroceryList; onDelete: () => void; deleting: boolean }) {
+  const items = list.items ?? [];
+  const done = items.filter((i) => i.isChecked).length;
+  const hasCounts = list.items !== undefined;
+  const complete = hasCounts && items.length > 0 && done === items.length;
+
+  return (
+    <Pressable
+      onPress={() => router.push(`/grocery/${list.id}`)}
+      accessibilityRole="button"
+      accessibilityLabel={`${list.name}${hasCounts ? `, ${done} of ${items.length} items checked` : ""}`}
+      className="rounded-card bg-surface p-4 active:opacity-80"
+    >
+      <View className="flex-row items-center gap-3.5">
+        <View className={`h-11 w-11 items-center justify-center rounded-2xl ${complete ? "bg-success-soft" : "bg-accent-soft"}`}>
+          <Icon name={complete ? "checkmark-done" : "basket-outline"} size={20} color={complete ? "success" : "onAccent"} />
+        </View>
+        <View className="flex-1">
+          <Text variant="heading" numberOfLines={1}>
+            {list.name}
+          </Text>
+          <Text variant="caption" tone="muted" className="mt-0.5">
+            {hasCounts ? `${done}/${items.length} items · ` : ""}
+            {formatRelative(list.createdAt)}
+          </Text>
+        </View>
+        <IconButton
+          icon="trash-outline"
+          size="sm"
+          color="muted"
+          loading={deleting}
+          onPress={onDelete}
+          accessibilityLabel={`Delete ${list.name}`}
+        />
+      </View>
+      {hasCounts && items.length > 0 ? (
+        <ProgressBar value={done / items.length} className="mt-3.5" accessibilityLabel="Shopping progress" />
+      ) : null}
+    </Pressable>
+  );
+}
+
+/** All of the cook's grocery lists, newest first. Lists are created from a recipe's "Shop" action. */
 export default function GroceryListsScreen() {
   const { user, loading: authLoading } = useAuth();
+  const toast = useToast();
   const [lists, setLists] = useState<GroceryList[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (authLoading) return;
-    if (!user) {
-      router.replace("/(auth)/login");
-      return;
+  const load = useCallback(async () => {
+    if (!user) return;
+    try {
+      const data = await api.getGroceryListsForUser(user.id);
+      setLists([...data].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+      setError(false);
+    } catch {
+      setError(true);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
     }
-    api
-      .getGroceryListsForUser(user.id)
-      .then(setLists)
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, [user, authLoading]);
+  }, [user]);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
+  );
 
   function confirmDelete(list: GroceryList) {
-    Alert.alert("Delete list?", `This will permanently delete "${list.name}" and all its items.`, [
+    haptics.warning();
+    Alert.alert("Delete list?", `"${list.name}" and all its items will be removed.`, [
       { text: "Cancel", style: "cancel" },
       {
         text: "Delete",
@@ -38,8 +99,9 @@ export default function GroceryListsScreen() {
           try {
             await api.deleteGroceryList(list.id);
             setLists((prev) => prev.filter((l) => l.id !== list.id));
+            toast.success("List deleted");
           } catch (err) {
-            alert(err instanceof Error ? err.message : "Failed to delete list");
+            toast.fromError(err, "Couldn't delete list");
           } finally {
             setDeletingId(null);
           }
@@ -48,41 +110,66 @@ export default function GroceryListsScreen() {
     ]);
   }
 
+  if (!authLoading && !user) {
+    return (
+      <AuthGate
+        icon="basket-outline"
+        title="Shop smarter"
+        description="Turn any recipe into a grocery list and tick items off as you shop."
+      />
+    );
+  }
+
   if (authLoading || loading) {
     return (
-      <ScreenContainer scrollEnabled={false}>
+      <ScreenContainer scroll={false}>
         <RowsSkeleton rows={5} />
       </ScreenContainer>
     );
   }
 
+  if (error && lists.length === 0) {
+    return (
+      <StatusView
+        icon="cloud-offline-outline"
+        title="Couldn't load your lists"
+        description="Check your connection and try again."
+        actions={[{ label: "Try again", onPress: () => { setLoading(true); load(); } }]}
+      />
+    );
+  }
+
   return (
-    <ScreenContainer>
-      <Text className="text-2xl font-bold text-neutral-900 dark:text-neutral-50">Your Grocery Lists</Text>
+    <ScreenContainer
+      contentContainerStyle={{ flexGrow: 1 }}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}
+    >
+      <Text variant="overline" tone="secondary">
+        Grocery
+      </Text>
+      <Text variant="title" className="mt-1">
+        Your shopping lists
+      </Text>
 
       {lists.length === 0 ? (
-        <View className="mt-12 items-center">
-          <Text className="mb-4 text-neutral-500 dark:text-neutral-400">No grocery lists yet</Text>
-          <Link href="/(tabs)/browse" className="text-primary">
-            Browse recipes
-          </Link>
-        </View>
+        <StatusView
+          compact
+          icon="basket-outline"
+          tone="accent"
+          title="No lists yet"
+          description='Open a recipe and tap "Shop" to turn its ingredients into a checklist.'
+          actions={[{ label: "Find a recipe", icon: "search", onPress: () => router.push("/(tabs)/browse") }]}
+          className="flex-1"
+        />
       ) : (
         <View className="mt-6 gap-3">
           {lists.map((list) => (
-            <Pressable key={list.id} onPress={() => router.push(`/grocery/${list.id}`)}>
-              <Card className="flex-row items-center justify-between">
-                <View className="flex-1">
-                  <Text className="text-base font-semibold text-neutral-900 dark:text-neutral-50">{list.name}</Text>
-                  <Text className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
-                    Created {new Date(list.createdAt).toLocaleDateString()}
-                  </Text>
-                </View>
-                <Pressable onPress={() => confirmDelete(list)} disabled={deletingId === list.id} hitSlop={8}>
-                  <MaterialCommunityIcons name="trash-can-outline" size={20} color="#a3a3a3" />
-                </Pressable>
-              </Card>
-            </Pressable>
+            <ListCard
+              key={list.id}
+              list={list}
+              deleting={deletingId === list.id}
+              onDelete={() => confirmDelete(list)}
+            />
           ))}
         </View>
       )}

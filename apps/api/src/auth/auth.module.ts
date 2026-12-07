@@ -5,6 +5,7 @@ import type { StringValue } from 'ms';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
+import { VerifiedEmailGuard } from './verified-email.guard';
 import { DbModule } from '../db';
 import { EmailModule } from '../email/email.module';
 
@@ -30,7 +31,7 @@ import { EmailModule } from '../email/email.module';
     EmailModule,
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtAuthGuard],
-  exports: [AuthService, JwtAuthGuard, JwtModule],
+  providers: [AuthService, JwtAuthGuard, VerifiedEmailGuard],
+  exports: [AuthService, JwtAuthGuard, VerifiedEmailGuard, JwtModule],
 })
 export class AuthModule {}

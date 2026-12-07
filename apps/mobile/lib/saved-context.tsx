@@ -6,6 +6,8 @@ export type TargetCollection = { id: string; name: string };
 
 type SavedContextValue = {
   isSaved: (recipeId: string) => boolean;
+  /** How many recipes the user has saved (from /saved/ids, kept in step with every toggle). */
+  savedCount: number;
   /** Saves/unsaves via the API with an optimistic update. Resolves to the new state. */
   toggleSaved: (recipeId: string) => Promise<boolean>;
   /** Update local state only (when another component already called the API). */
@@ -64,6 +66,7 @@ export function SavedProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       isSaved: (id: string) => ids.has(id),
+      savedCount: ids.size,
       toggleSaved,
       markSaved,
       targetCollection,

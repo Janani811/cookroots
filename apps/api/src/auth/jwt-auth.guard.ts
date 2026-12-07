@@ -11,7 +11,7 @@ import { extractToken, type AuthenticatedRequest } from './auth.constants';
 export class JwtAuthGuard implements CanActivate {
   constructor(private readonly authService: AuthService) {}
 
-  canActivate(context: ExecutionContext): boolean {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const token = extractToken(request);
 
@@ -20,7 +20,8 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     try {
-      request.userId = this.authService.verifyToken(token);
+      // Also checks the session hasn't been logged out / revoked.
+      request.userId = await this.authService.verifyToken(token);
       return true;
     } catch {
       throw new UnauthorizedException('Invalid or expired token');

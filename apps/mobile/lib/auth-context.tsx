@@ -1,7 +1,6 @@
 import { createContext, ReactNode, useContext, useEffect, useState } from "react";
 import { api, clearToken, getToken, setToken } from "./api";
-
-type User = any;
+import type { User } from "./types";
 
 interface AuthContextValue {
   user: User | null;
@@ -48,6 +47,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function logout() {
+    // Revoke the session server-side first (needs the token), but never let a
+    // network failure keep the user signed in on this device.
+    await api.logout().catch(() => {});
     await clearToken();
     setUser(null);
   }

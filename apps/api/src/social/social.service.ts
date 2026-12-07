@@ -18,7 +18,7 @@ import {
   users,
   type Database,
 } from '@repo/db';
-import { count, desc, inArray } from 'drizzle-orm';
+import { count, desc, inArray, sql } from 'drizzle-orm';
 import { DATABASE } from '../db/database.constants';
 import { NotificationsService } from '../notifications/notifications.service';
 import type { ReactionTargetType } from './dto/social.dto';
@@ -416,30 +416,41 @@ export class SocialService {
 
   async rate(recipeId: string, userId: string, rating: number) {
     const ownerId = await this.getRecipeOwner(recipeId);
+    if (!ownerId) throw new NotFoundException('Recipe not found');
     if (ownerId === userId) {
       throw new ForbiddenException('You cannot rate your own recipe');
     }
 
-    const result = await this.db
+    await this.db
       .insert(recipeRatings)
       .values({ recipeId, userId, rating })
       .onConflictDoUpdate({
         target: [recipeRatings.recipeId, recipeRatings.userId],
         set: { rating },
-      })
-      .returning();
-
-    if (ownerId) {
-      await this.notificationsService.create({
-        userId: ownerId,
-        actorId: userId,
-        type: 'rating',
-        recipeId,
-        data: String(rating),
       });
-    }
 
-    return result;
+    await this.notificationsService.create({
+      userId: ownerId,
+      actorId: userId,
+      type: 'rating',
+      recipeId,
+      data: String(rating),
+    });
+
+    // Fresh totals so clients can update the displayed average immediately.
+    const [stats] = await this.db
+      .select({
+        average: sql<string>`avg(${recipeRatings.rating})`,
+        ratingsCount: count(),
+      })
+      .from(recipeRatings)
+      .where(eq(recipeRatings.recipeId, recipeId));
+
+    return {
+      rating,
+      averageRating: Math.round(Number(stats?.average ?? 0) * 10) / 10,
+      ratingsCount: stats?.ratingsCount ?? 0,
+    };
   }
 
   /**

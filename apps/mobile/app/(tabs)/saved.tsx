@@ -1,31 +1,98 @@
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useRef, useState } from "react";
-import { Alert, Pressable, ScrollView, Text, View } from "react-native";
-import { RecipeListItem } from "@/components/RecipeListItem";
+import { useCallback, useMemo, useRef, useState, type ReactElement } from "react";
+import { Alert, FlatList, RefreshControl, ScrollView, useWindowDimensions, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AuthGate } from "@/components/AuthGate";
+import { AllSavedCard, COLLECTION_CARD_WIDTH, CollectionCard, NewCollectionCard } from "@/components/saved/CollectionCard";
+import { SavedRecipeCard } from "@/components/saved/SavedRecipeCard";
 import { Button } from "@/components/ui/Button";
+import { Icon, type IconName } from "@/components/ui/Icon";
+import { IconButton } from "@/components/ui/IconButton";
 import { Input } from "@/components/ui/Input";
-import { Modal } from "@/components/ui/Modal";
-import { ScreenContainer } from "@/components/ui/ScreenContainer";
+import { Sheet } from "@/components/ui/Modal";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { Text } from "@/components/ui/Text";
 import { api, type RecipeCollection } from "@/lib/api";
-import { RecipeListSkeleton } from "@/components/Skeletons";
 import { useAuth } from "@/lib/auth-context";
 import { useSaved } from "@/lib/saved-context";
+import { useColors } from "@/lib/theme-context";
+import { useToast } from "@/lib/toast-context";
+import type { RecipeSummary } from "@/lib/types";
 
 const ALL = "all";
+const GUTTER = 20;
+const COLUMN_GAP = 14;
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** Small, centred message used for the empty / error states inside the list. */
+function InlineState({
+  icon,
+  title,
+  description,
+  action,
+}: {
+  icon: IconName;
+  title: string;
+  description: string;
+  action?: { label: string; icon: IconName; onPress: () => void };
+}) {
+  return (
+    <View className="items-center rounded-card border border-line bg-surface px-6 py-8" accessibilityRole="summary">
+      <View className="h-12 w-12 items-center justify-center rounded-full bg-primary-soft">
+        <Icon name={icon} size={22} color="primary" />
+      </View>
+      <Text variant="heading" className="mt-3 text-center">
+        {title}
+      </Text>
+      <Text variant="bodySm" tone="muted" className="mt-1 max-w-[260px] text-center">
+        {description}
+      </Text>
+      {action ? (
+        <Button size="sm" icon={action.icon} className="mt-4" onPress={action.onPress}>
+          {action.label}
+        </Button>
+      ) : null}
+    </View>
+  );
+}
+
+function GridSkeleton({ width }: { width: number }) {
+  return (
+    <View className="flex-row flex-wrap" style={{ columnGap: COLUMN_GAP, rowGap: 22 }} accessibilityLabel="Loading recipes" accessibilityRole="progressbar">
+      {[0, 1, 2, 3].map((i) => (
+        <View key={i} style={{ width }}>
+          <Skeleton className="w-full rounded-2xl" style={{ aspectRatio: 0.8 }} />
+          <Skeleton className="mt-3 h-4" width="85%" />
+          <Skeleton className="mt-2 h-3" width="55%" />
+        </View>
+      ))}
+    </View>
+  );
+}
 
 export default function SavedScreen() {
   const { user, loading: authLoading } = useAuth();
-  const { setTargetCollection } = useSaved();
+  const { setTargetCollection, isSaved } = useSaved();
+  const colors = useColors();
+  const toast = useToast();
+  const insets = useSafeAreaInsets();
+  const { width: screenWidth } = useWindowDimensions();
+  const cardWidth = Math.floor((screenWidth - GUTTER * 2 - COLUMN_GAP) / 2);
+
   const [collections, setCollections] = useState<RecipeCollection[]>([]);
-  const [allSaved, setAllSaved] = useState<any[]>([]);
+  const [allSaved, setAllSaved] = useState<RecipeSummary[]>([]);
   const [selected, setSelected] = useState(ALL);
-  const [collectionRecipes, setCollectionRecipes] = useState<any[]>([]);
+  const [collectionRecipes, setCollectionRecipes] = useState<RecipeSummary[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [loadingCollection, setLoadingCollection] = useState(false);
-  // One modal for both "new" and "rename" (null = closed).
+  // One sheet for both "new" and "rename" (null = closed).
   const [nameModal, setNameModal] = useState<{ mode: "create" | "rename"; value: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const selectedRef = useRef(selected);
+  const loadedOnce = useRef(false);
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -35,6 +102,8 @@ export default function SavedScreen() {
       const [saved, cols] = await Promise.all([api.getSavedRecipes(), api.getCollections()]);
       setAllSaved(saved);
       setCollections(cols);
+      setFailed(false);
+      loadedOnce.current = true;
       const current = selectedRef.current;
       if (current !== ALL) {
         if (cols.some((c) => c.id === current)) {
@@ -46,9 +115,11 @@ export default function SavedScreen() {
         }
       }
     } catch {
-      // Keep whatever is on screen; pull again on next focus.
+      // Keep whatever is on screen; only show the error state if nothing ever loaded.
+      if (!loadedOnce.current) setFailed(true);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, [user, setTargetCollection]);
 
@@ -68,7 +139,7 @@ export default function SavedScreen() {
       const data = await api.getCollection(id);
       if (selectedRef.current === id) setCollectionRecipes(data.recipes);
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Couldn't load the collection");
+      toast.fromError(err, "Couldn't load the collection");
     } finally {
       if (selectedRef.current === id) setLoadingCollection(false);
     }
@@ -85,13 +156,14 @@ export default function SavedScreen() {
         setCollections((prev) => [created, ...prev]);
         setNameModal(null);
         selectCollection(created.id);
+        toast.success(`“${created.name}” created`);
       } else {
         const updated = await api.renameCollection(selected, name);
         setCollections((prev) => prev.map((c) => (c.id === selected ? { ...c, name: updated.name } : c)));
         setNameModal(null);
       }
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Couldn't save the collection");
+      toast.fromError(err, "Couldn't save the collection");
     } finally {
       setBusy(false);
     }
@@ -127,7 +199,7 @@ export default function SavedScreen() {
                   setCollections((prev) => prev.filter((x) => x.id !== c.id));
                   if (selectedRef.current === c.id) selectCollection(ALL);
                 } catch (err) {
-                  alert(err instanceof Error ? err.message : "Couldn't delete the collection");
+                  toast.fromError(err, "Couldn't delete the collection");
                 }
               },
             },
@@ -137,143 +209,263 @@ export default function SavedScreen() {
     ]);
   }
 
-  function confirmRemove(recipe: any) {
-    const inCollection = selected !== ALL;
-    Alert.alert(
-      inCollection ? "Remove from collection" : "Unsave recipe",
-      inCollection
-        ? `Remove "${recipe.title}" from this collection? It stays in Saved.`
-        : `Remove "${recipe.title}" from Saved? It's also removed from your collections.`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Remove",
-          style: "destructive",
-          onPress: async () => {
-            try {
-              if (inCollection) {
-                await api.removeFromCollection(selected, recipe.id);
-                setCollectionRecipes((prev) => prev.filter((r) => r.id !== recipe.id));
-                setCollections((prev) =>
-                  prev.map((c) => (c.id === selected ? { ...c, recipeCount: Math.max(0, c.recipeCount - 1) } : c))
-                );
-              } else {
-                await api.unsaveRecipe(recipe.id);
-                setAllSaved((prev) => prev.filter((r) => r.id !== recipe.id));
-                api.getCollections().then(setCollections).catch(() => {});
-              }
-            } catch (err) {
-              alert(err instanceof Error ? err.message : "Couldn't remove the recipe");
-            }
-          },
-        },
-      ]
-    );
+  async function removeFromCurrentCollection(recipe: RecipeSummary) {
+    const id = selectedRef.current;
+    try {
+      await api.removeFromCollection(id, recipe.id);
+      setCollectionRecipes((prev) => prev.filter((r) => r.id !== recipe.id));
+      setCollections((prev) => prev.map((c) => (c.id === id ? { ...c, recipeCount: Math.max(0, c.recipeCount - 1) } : c)));
+      toast.show("Removed from the collection");
+    } catch (err) {
+      toast.fromError(err, "Couldn't remove the recipe");
+    }
   }
+
+  function confirmUnsave(recipe: RecipeSummary) {
+    Alert.alert("Remove from Saved?", `"${recipe.title}" will also leave your collections.`, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Remove",
+        style: "destructive",
+        onPress: async () => {
+          try {
+            await api.unsaveRecipe(recipe.id);
+            setAllSaved((prev) => prev.filter((r) => r.id !== recipe.id));
+            setCollectionRecipes((prev) => prev.filter((r) => r.id !== recipe.id));
+            api.getCollections().then(setCollections).catch(() => {});
+          } catch (err) {
+            toast.fromError(err, "Couldn't remove the recipe");
+          }
+        },
+      },
+    ]);
+  }
+
+  /** ⋯ / long-press menu. At most three buttons (Android's limit). */
+  function openRecipeMenu(recipe: RecipeSummary) {
+    const current = collections.find((c) => c.id === selectedRef.current);
+    Alert.alert(recipe.title, "Tap the bookmark to file it into collections.", [
+      ...(current ? [{ text: `Remove from ${current.name}`, onPress: () => removeFromCurrentCollection(recipe) }] : []),
+      { text: "Remove from Saved", style: "destructive" as const, onPress: () => confirmUnsave(recipe) },
+      { text: "Cancel", style: "cancel" as const },
+    ]);
+  }
+
+  // Recipes unsaved through the bookmark sheet disappear straight away.
+  const visibleSaved = useMemo(() => allSaved.filter((r) => isSaved(r.id)), [allSaved, isSaved]);
+  const covers = useMemo(
+    () => visibleSaved.map((r) => r.imageUrl).filter((u): u is string => !!u),
+    [visibleSaved]
+  );
 
   if (!authLoading && !user) {
     return (
-      <ScreenContainer>
-        <Text className="text-2xl font-bold text-neutral-900 dark:text-neutral-50">Saved</Text>
-        <Text className="mt-2 text-neutral-600 dark:text-neutral-400">
-          Log in to save recipes and organise them into collections.
-        </Text>
-        <Button className="mt-6" onPress={() => router.push("/(auth)/login")}>
-          Log in
-        </Button>
-      </ScreenContainer>
+      <AuthGate
+        icon="bookmark-outline"
+        title="Your personal cookbook."
+        description="Save recipes you love and organise them into collections — weeknight dinners, festival menus, Grandma's classics."
+        perks={[
+          { icon: "bookmark-outline", text: "Save any recipe with one tap" },
+          { icon: "albums-outline", text: "Group them into your own collections" },
+        ]}
+      />
     );
   }
 
-  const recipes = selected === ALL ? allSaved : collectionRecipes;
   const currentCollection = collections.find((c) => c.id === selected);
-  const showSpinner = loading || authLoading || (selected !== ALL && loadingCollection);
+  const recipes = currentCollection ? collectionRecipes.filter((r) => isSaved(r.id)) : visibleSaved;
+  const showSkeleton = loading || authLoading || (!!currentCollection && loadingCollection);
+  const ready = !loading && !failed;
+
+  const header = (
+    <View>
+      {/* Editorial header */}
+      <Text variant="overline" tone="secondary">
+        Your cookbook
+      </Text>
+      <Text variant="title" className="mt-1.5">
+        Saved
+      </Text>
+      <Text variant="bodySm" tone="soft" className="mt-1">
+        Your favourite recipes, all in one place.
+      </Text>
+      {ready ? (
+        <View className="mt-3 flex-row items-center gap-2">
+          <View className="flex-row items-center gap-1.5 rounded-full bg-surface px-3 py-1.5">
+            <Icon name="bookmark" size={12} color="primary" />
+            <Text variant="caption" tone="soft">
+              {plural(visibleSaved.length, "recipe")}
+            </Text>
+          </View>
+          <View className="flex-row items-center gap-1.5 rounded-full bg-surface px-3 py-1.5">
+            <Icon name="albums-outline" size={12} color="primary" />
+            <Text variant="caption" tone="soft">
+              {plural(collections.length, "collection")}
+            </Text>
+          </View>
+        </View>
+      ) : null}
+
+      {/* Collections */}
+      <View className="mt-7 flex-row items-baseline justify-between">
+        <Text variant="heading">Your collections</Text>
+        {collections.length ? (
+          <Text variant="caption" tone="muted">
+            Long-press to edit
+          </Text>
+        ) : null}
+      </View>
+      {loading ? (
+        <View className="mt-3 flex-row gap-3">
+          {[0, 1, 2].map((i) => (
+            <View key={i} style={{ width: COLLECTION_CARD_WIDTH }}>
+              <Skeleton className="h-[100px] w-full rounded-[16px]" />
+              <Skeleton className="mt-2 h-3.5" width="70%" />
+            </View>
+          ))}
+        </View>
+      ) : (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={{ marginHorizontal: -GUTTER }}
+          className="mt-2"
+          contentContainerStyle={{ paddingHorizontal: GUTTER - 2, gap: 8 }}
+        >
+          <AllSavedCard count={visibleSaved.length} covers={covers} active={selected === ALL} onPress={() => selectCollection(ALL)} />
+          {collections.map((c) => (
+            <CollectionCard
+              key={c.id}
+              name={c.name}
+              count={c.recipeCount}
+              cover={c.coverImageUrl}
+              active={selected === c.id}
+              onPress={() => selectCollection(c.id)}
+              onLongPress={() => openCollectionMenu(c)}
+            />
+          ))}
+          <NewCollectionCard onPress={() => setNameModal({ mode: "create", value: "" })} />
+        </ScrollView>
+      )}
+
+      {/* Section heading for the grid */}
+      <View className="mb-4 mt-7 flex-row items-center gap-2">
+        <View className="flex-1">
+          <Text variant="heading" numberOfLines={1}>
+            {currentCollection ? currentCollection.name : "All saved recipes"}
+          </Text>
+          {ready && !showSkeleton ? (
+            <Text variant="caption" tone="muted" className="mt-0.5">
+              {currentCollection ? plural(recipes.length, "recipe") : "Tap the ⋯ on a recipe to remove it"}
+            </Text>
+          ) : null}
+        </View>
+        {currentCollection ? (
+          <>
+            <Button size="sm" variant="secondary" icon="add" onPress={() => startAddingRecipes(currentCollection)}>
+              Add
+            </Button>
+            <IconButton
+              icon="ellipsis-horizontal"
+              size="sm"
+              variant="soft"
+              onPress={() => openCollectionMenu(currentCollection)}
+              accessibilityLabel="Collection options"
+            />
+          </>
+        ) : null}
+      </View>
+    </View>
+  );
+
+  let empty: ReactElement;
+  if (showSkeleton) {
+    empty = <GridSkeleton width={cardWidth} />;
+  } else if (failed) {
+    empty = (
+      <InlineState
+        icon="cloud-offline-outline"
+        title="Couldn't load your cookbook"
+        description="Check your connection and try again."
+        action={{
+          label: "Try again",
+          icon: "refresh",
+          onPress: () => {
+            setLoading(true);
+            load();
+          },
+        }}
+      />
+    );
+  } else if (currentCollection) {
+    empty = (
+      <InlineState
+        icon="albums-outline"
+        title={`Nothing in ${currentCollection.name} yet`}
+        description="Tap Add, then the bookmark on any recipe to file it here."
+        action={{ label: "Add recipes", icon: "add", onPress: () => startAddingRecipes(currentCollection) }}
+      />
+    );
+  } else {
+    empty = (
+      <InlineState
+        icon="bookmark-outline"
+        title="Your cookbook is waiting."
+        description="Save recipes you love and keep your favourites close."
+        action={{ label: "Explore recipes", icon: "compass-outline", onPress: () => router.push("/(tabs)/browse") }}
+      />
+    );
+  }
 
   return (
-    <ScreenContainer>
-      <Text className="mb-4 text-2xl font-bold text-neutral-900 dark:text-neutral-50">Saved</Text>
-
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} className="-mx-6 mb-2" contentContainerStyle={{ gap: 8, paddingHorizontal: 24 }}>
-        <CollectionChip
-          label={`All saved · ${allSaved.length}`}
-          active={selected === ALL}
-          onPress={() => selectCollection(ALL)}
-        />
-        {collections.map((c) => (
-          <CollectionChip
-            key={c.id}
-            label={`${c.name} · ${c.recipeCount}`}
-            active={selected === c.id}
-            onPress={() => selectCollection(c.id)}
-            onLongPress={() => openCollectionMenu(c)}
+    <View className="flex-1 bg-background">
+      <FlatList
+        data={showSkeleton || failed ? [] : recipes}
+        keyExtractor={(r) => r.id}
+        numColumns={2}
+        renderItem={({ item }) => (
+          <SavedRecipeCard
+            recipe={item}
+            width={cardWidth}
+            onPress={() => router.push(`/recipes/${item.id}`)}
+            onMore={() => openRecipeMenu(item)}
           />
-        ))}
-        <CollectionChip label="+ New" active={false} dashed onPress={() => setNameModal({ mode: "create", value: "" })} />
-      </ScrollView>
-      {collections.length > 0 ? (
-        <Text className="mb-4 text-xs text-neutral-400 dark:text-neutral-500">
-          Long-press a collection to rename or delete it.
-        </Text>
-      ) : (
-        <View className="mb-4" />
-      )}
-
-      {currentCollection ? (
-        <View className="mb-4 flex-row items-center justify-between gap-3">
-          <Text className="flex-1 text-lg font-semibold text-neutral-900 dark:text-neutral-50" numberOfLines={1}>
-            {currentCollection.name}
-          </Text>
-          <Button size="sm" fullWidth={false} onPress={() => startAddingRecipes(currentCollection)}>
-            + Add recipes
-          </Button>
-        </View>
-      ) : null}
-
-      {showSpinner ? (
-        <RecipeListSkeleton />
-      ) : recipes.length === 0 ? (
-        <View className="mt-6 items-center rounded-2xl border border-dashed border-neutral-300 dark:border-neutral-700 px-6 py-12">
-          <Text className="text-4xl">🔖</Text>
-          <Text className="mt-3 text-base font-semibold text-neutral-900 dark:text-neutral-50">
-            {selected === ALL ? "Nothing saved yet" : "This collection is empty"}
-          </Text>
-          <Text className="mt-1 text-center text-sm text-neutral-500 dark:text-neutral-400">
-            {selected === ALL
-              ? "Tap Save on any recipe to keep it here for later."
-              : "Tap Add recipes, then tap 🔖 on any recipe to add it here."}
-          </Text>
-          {currentCollection ? (
-            <Button className="mt-5" size="sm" fullWidth={false} onPress={() => startAddingRecipes(currentCollection)}>
-              + Add recipes
-            </Button>
-          ) : (
-            <Button className="mt-5" size="sm" fullWidth={false} onPress={() => router.push("/(tabs)/browse")}>
-              Browse recipes
-            </Button>
-          )}
-        </View>
-      ) : (
-        recipes.map((recipe) => (
-          <RecipeListItem
-            key={recipe.id}
-            recipe={recipe}
-            onPress={() => router.push(`/recipes/${recipe.id}`)}
-            onLongPress={() => confirmRemove(recipe)}
+        )}
+        columnWrapperStyle={{ gap: COLUMN_GAP }}
+        ItemSeparatorComponent={() => <View style={{ height: 22 }} />}
+        ListHeaderComponent={header}
+        ListEmptyComponent={empty}
+        contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: 32, paddingHorizontal: GUTTER }}
+        showsVerticalScrollIndicator={false}
+        initialNumToRender={8}
+        windowSize={7}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              load();
+            }}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+            progressBackgroundColor={colors.surface}
           />
-        ))
-      )}
-      {!showSpinner && recipes.length > 0 ? (
-        <Text className="mt-1 text-center text-xs text-neutral-400 dark:text-neutral-500">
-          Long-press a recipe to remove it.
-        </Text>
-      ) : null}
+        }
+      />
 
-      <Modal
+      <Sheet
         visible={!!nameModal}
         onClose={() => setNameModal(null)}
         title={nameModal?.mode === "rename" ? "Rename collection" : "New collection"}
+        subtitle={nameModal?.mode === "rename" ? undefined : "Group recipes however you cook — by mood, meal or memory."}
+        footer={
+          <Button size="lg" fullWidth onPress={submitName} loading={busy} disabled={!nameModal?.value.trim()}>
+            {nameModal?.mode === "rename" ? "Save" : "Create collection"}
+          </Button>
+        }
       >
         <Input
+          icon="albums-outline"
           placeholder="e.g. Weeknight dinners"
           value={nameModal?.value ?? ""}
           onChangeText={(value) => setNameModal((m) => (m ? { ...m, value } : m))}
@@ -282,47 +474,7 @@ export default function SavedScreen() {
           onSubmitEditing={submitName}
           returnKeyType="done"
         />
-        <Button className="mt-4" onPress={submitName} loading={busy} disabled={!nameModal?.value.trim()}>
-          {nameModal?.mode === "rename" ? "Save" : "Create"}
-        </Button>
-      </Modal>
-    </ScreenContainer>
-  );
-}
-
-function CollectionChip({
-  label,
-  active,
-  dashed,
-  onPress,
-  onLongPress,
-}: {
-  label: string;
-  active: boolean;
-  dashed?: boolean;
-  onPress: () => void;
-  onLongPress?: () => void;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      onLongPress={onLongPress}
-      accessibilityRole="button"
-      accessibilityState={{ selected: active }}
-      className={`rounded-full px-4 py-2 ${
-        active
-          ? "bg-primary"
-          : dashed
-            ? "border border-dashed border-neutral-400 dark:border-neutral-600"
-            : "bg-neutral-100 dark:bg-neutral-800"
-      }`}
-    >
-      <Text
-        numberOfLines={1}
-        className={`text-sm font-medium ${active ? "text-white" : "text-neutral-700 dark:text-neutral-200"}`}
-      >
-        {label}
-      </Text>
-    </Pressable>
+      </Sheet>
+    </View>
   );
 }

@@ -1,0 +1,194 @@
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useCallback, useMemo, useState } from "react";
+import { ActionSheetIOS, Alert, Platform, RefreshControl, View } from "react-native";
+import { AuthGate } from "@/components/AuthGate";
+import { RecipeCard } from "@/components/recipe/RecipeCard";
+import { RecipeListSkeleton } from "@/components/Skeletons";
+import { StatusView } from "@/components/StatusView";
+import { Button } from "@/components/ui/Button";
+import { Icon, type IconName } from "@/components/ui/Icon";
+import { ScreenContainer } from "@/components/ui/ScreenContainer";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { Text } from "@/components/ui/Text";
+import { api } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
+import { formatCount } from "@/lib/format";
+import { useColors } from "@/lib/theme-context";
+import type { RecipeSummary } from "@/lib/types";
+
+type VisibilityTab = "all" | "public" | "private";
+
+function Stat({ icon, value, label }: { icon: IconName; value: string; label: string }) {
+  return (
+    <View className="flex-1 rounded-card bg-surface p-4" accessible accessibilityLabel={`${label}: ${value}`}>
+      <Icon name={icon} size={18} color="secondary" />
+      <Text variant="raw" className="mt-3 font-serif text-[28px] leading-[32px]">
+        {value}
+      </Text>
+      <Text variant="caption" tone="muted">
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+/** The cook's own recipes: engagement at a glance plus public/private management. */
+export default function MyRecipesScreen() {
+  const { user } = useAuth();
+  const colors = useColors();
+  const [recipes, setRecipes] = useState<RecipeSummary[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  // Profile → "My cooking" can open this screen on a tab (?tab=public|private).
+  const params = useLocalSearchParams<{ tab?: string }>();
+  const [visibilityTab, setVisibilityTab] = useState<VisibilityTab>(
+    params.tab === "public" || params.tab === "private" ? params.tab : "all"
+  );
+
+  const load = useCallback(async () => {
+    if (!user?.id) return;
+    try {
+      const data = await api.getRecipes({ createdBy: user.id });
+      setRecipes(Array.isArray(data) ? data : []);
+    } catch {
+      // Keep what's on screen.
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [user?.id]);
+
+  // Refresh on focus so edits and new recipes show up.
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
+  );
+
+  const stats = useMemo(() => {
+    const rated = recipes.filter((r) => r.ratingsCount && r.averageRating);
+    const avg = rated.length ? rated.reduce((s, r) => s + (r.averageRating ?? 0), 0) / rated.length : null;
+    return {
+      likes: recipes.reduce((sum, r) => sum + (r.likesCount || 0), 0),
+      comments: recipes.reduce((sum, r) => sum + (r.commentsCount || 0), 0),
+      rating: avg,
+      publicCount: recipes.filter((r) => r.visibility !== "private").length,
+      privateCount: recipes.filter((r) => r.visibility === "private").length,
+    };
+  }, [recipes]);
+
+  if (!user) {
+    return (
+      <AuthGate
+        icon="restaurant-outline"
+        title="Your kitchen, organised."
+        description="Sign in to manage your recipes and see how the community is enjoying them."
+      />
+    );
+  }
+
+  const filtered = visibilityTab === "all" ? recipes : recipes.filter((r) => (r.visibility ?? "public") === visibilityTab);
+
+  function openActions(recipe: RecipeSummary) {
+    const go = (i: number) => {
+      if (i === 0) router.push(`/recipes/${recipe.id}`);
+      if (i === 1) router.push(`/recipes/${recipe.id}/edit`);
+      if (i === 2) router.push(`/recipes/${recipe.id}/cook`);
+    };
+    if (Platform.OS === "ios") {
+      ActionSheetIOS.showActionSheetWithOptions(
+        { title: recipe.title, options: ["View", "Edit", "Cook", "Cancel"], cancelButtonIndex: 3 },
+        go
+      );
+    } else {
+      Alert.alert(recipe.title, undefined, [
+        { text: "View", onPress: () => go(0) },
+        { text: "Edit", onPress: () => go(1) },
+        { text: "Cook", onPress: () => go(2) },
+        { text: "Cancel", style: "cancel" },
+      ]);
+    }
+  }
+
+  return (
+    <ScreenContainer
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => {
+            setRefreshing(true);
+            load();
+          }}
+          tintColor={colors.primary}
+        />
+      }
+    >
+      <Text variant="overline" tone="secondary">
+        Your kitchen
+      </Text>
+      <View className="mt-2 flex-row items-end justify-between gap-3">
+        <Text variant="display" className="flex-1">
+          My recipes
+        </Text>
+        <Button size="sm" icon="add" onPress={() => router.push("/(tabs)/create")}>
+          New
+        </Button>
+      </View>
+
+      <View className="mt-6 flex-row gap-3">
+        <Stat icon="book-outline" value={String(recipes.length)} label="Recipes" />
+        <Stat icon="heart-outline" value={formatCount(stats.likes)} label="Likes" />
+        <Stat icon={stats.rating ? "star-outline" : "chatbubble-outline"} value={stats.rating ? stats.rating.toFixed(1) : formatCount(stats.comments)} label={stats.rating ? "Avg rating" : "Comments"} />
+      </View>
+
+      {recipes.length > 0 ? (
+        <SegmentedControl
+          className="mt-7"
+          value={visibilityTab}
+          onChange={setVisibilityTab}
+          segments={[
+            { value: "all", label: "All", count: recipes.length },
+            { value: "public", label: "Public", count: stats.publicCount },
+            { value: "private", label: "Private", count: stats.privateCount },
+          ]}
+        />
+      ) : null}
+
+      <View className="mt-6">
+        {loading ? (
+          <RecipeListSkeleton count={4} />
+        ) : recipes.length === 0 ? (
+          <StatusView
+            compact
+            icon="leaf-outline"
+            title="Your first recipe is waiting"
+            description="That dish everyone asks you to make? Start there."
+            actions={[{ label: "Create a recipe", icon: "add", onPress: () => router.push("/(tabs)/create") }]}
+          />
+        ) : filtered.length === 0 ? (
+          <StatusView
+            compact
+            icon={visibilityTab === "private" ? "lock-closed-outline" : "earth-outline"}
+            title={`No ${visibilityTab} recipes`}
+            description={visibilityTab === "private" ? "Make a recipe private from Edit to keep it just for you." : "Publish a recipe to share it with everyone."}
+          />
+        ) : (
+          <View className="gap-5">
+            {filtered.map((recipe) => (
+              <RecipeCard
+                key={recipe.id}
+                variant="row"
+                recipe={recipe}
+                onPress={() => router.push(`/recipes/${recipe.id}`)}
+                onLongPress={() => openActions(recipe)}
+              />
+            ))}
+            <Text variant="caption" tone="muted" className="text-center">
+              Long-press a recipe for quick actions.
+            </Text>
+          </View>
+        )}
+      </View>
+    </ScreenContainer>
+  );
+}
