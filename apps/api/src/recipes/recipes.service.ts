@@ -316,7 +316,11 @@ export class RecipesService {
       count: Number(r.count),
       cover:
         r.cover_id && r.cover_image_url
-          ? { id: r.cover_id, title: r.cover_title ?? '', imageUrl: r.cover_image_url }
+          ? {
+              id: r.cover_id,
+              title: r.cover_title ?? '',
+              imageUrl: r.cover_image_url,
+            }
           : null,
     }));
   }
@@ -621,7 +625,9 @@ export class RecipesService {
     }
 
     try {
-      await this.db.delete(recipeSummaries).where(eq(recipeSummaries.recipeId, id));
+      await this.db
+        .delete(recipeSummaries)
+        .where(eq(recipeSummaries.recipeId, id));
     } catch {
       // Ignore if cache table isn't migrated yet.
     }
