@@ -50,7 +50,7 @@ function ThemedStack() {
         <Stack.Screen name="notifications" options={{ title: "" }} />
         <Stack.Screen name="my-recipes" options={{ title: "" }} />
         <Stack.Screen name="edit-profile" options={{ title: "Edit profile", presentation: "modal" }} />
-        <Stack.Screen name="users/[id]" options={{ title: "", headerTransparent: true, headerTintColor: "#FFF8ED" }} />
+        <Stack.Screen name="users/[id]" options={{ headerShown: false }} />
         <Stack.Screen name="create/preview" options={{ title: "Review" }} />
         <Stack.Screen name="create/details" options={{ title: "Publish" }} />
       </Stack>

@@ -19,3 +19,15 @@ export const recipeTranslations = pgTable(
   },
   (table) => [unique().on(table.recipeId, table.language)],
 );
+
+export const recipeSummaries = pgTable("recipe_summaries", {
+  recipeId: uuid("recipe_id")
+    .primaryKey()
+    .references(() => recipes.id, { onDelete: "cascade" }),
+  overview: text("overview").notNull(),
+  keyIngredients: jsonb("key_ingredients").$type<string[]>().notNull(),
+  quickTips: jsonb("quick_tips").$type<string[]>().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});

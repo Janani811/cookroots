@@ -58,4 +58,8 @@ export class AiService {
   translateRecipe(recipe: StructuredRecipe, targetLanguage: string) {
     return this.wrap(this.aiClient.translateRecipe(recipe, targetLanguage));
   }
+
+  summarizeRecipe(recipe: StructuredRecipe) {
+    return this.wrap(this.aiClient.summarizeRecipe(recipe));
+  }
 }

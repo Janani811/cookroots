@@ -206,3 +206,26 @@ Target language: ${getLanguageLabel(targetLanguage)}
 Recipe:
 ${JSON.stringify(recipe, null, 2)}`;
 }
+
+export const SUMMARIZE_RECIPE_SYSTEM = `Summarize a recipe concisely so a home cook can decide if they want to make it in seconds.
+
+Return valid JSON only with this shape:
+{
+  "overview": string,
+  "keyIngredients": string[],
+  "quickTips": string[]
+}
+
+Rules:
+- "overview": 2 short, appetizing sentences describing what the dish is, its main flavors, and how it is cooked
+- "keyIngredients": 3 to 5 hero ingredients (names only, no quantities)
+- "quickTips": 2 to 3 concise, practical cooking takeaways from the method (e.g. prep, heat, or timing notes)
+- Stay strictly faithful to the recipe — do not invent ingredients or steps
+- Write the summary in the same language as the input recipe`;
+
+export function summarizeRecipePrompt(recipe: StructuredRecipe) {
+  return `${SUMMARIZE_RECIPE_SYSTEM}
+
+Recipe:
+${JSON.stringify(recipe, null, 2)}`;
+}

@@ -76,3 +76,10 @@ export interface TranslatedRecipeContent {
   ingredients: Ingredient[];
   steps: RecipeStep[];
 }
+
+export interface RecipeSummaryContent {
+  overview: string;
+  keyIngredients: string[];
+  quickTips: string[];
+  source?: "ai" | "cached" | "fallback";
+}

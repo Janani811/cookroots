@@ -67,6 +67,12 @@ export class RecipesController {
     return this.recipesService.translate(params.id, dto.language, userId);
   }
 
+  @Post(':id/summarize')
+  @UseGuards(OptionalAuthGuard)
+  summarize(@Param() params: RecipeIdParamDto, @CurrentUser() userId?: string) {
+    return this.recipesService.summarize(params.id, userId);
+  }
+
   @Patch(':id')
   @UseGuards(JwtAuthGuard)
   update(

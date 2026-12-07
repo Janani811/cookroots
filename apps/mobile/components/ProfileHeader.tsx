@@ -1,10 +1,12 @@
 import { LinearGradient } from "expo-linear-gradient";
+import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { Image, Linking, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { Icon, type IconName } from "@/components/ui/Icon";
+import { IconButton } from "@/components/ui/IconButton";
 import { Text } from "@/components/ui/Text";
 import { cn } from "@/lib/cn";
 import { sizedImage } from "@/lib/images";
@@ -32,6 +34,7 @@ export function ProfileHeader({
   profile,
   stats,
   actions,
+  topLeft,
   topRight,
   coverImageUrl,
 }: {
@@ -41,7 +44,9 @@ export function ProfileHeader({
   stats: ProfileStat[];
   /** Buttons under the bio (Edit profile, etc.). */
   actions?: ReactNode;
-  /** Element in the cover's top-right corner (e.g. settings). */
+  /** Element in the cover's top-left corner (e.g. back button). */
+  topLeft?: ReactNode;
+  /** Element in the cover's top-right corner (e.g. share or settings). */
   topRight?: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
@@ -73,6 +78,16 @@ export function ProfileHeader({
             <View className="absolute -bottom-20 left-16 h-40 w-40 rounded-full bg-saffron/10" />
           </>
         )}
+        <View className="absolute left-4" style={{ top: insets.top + 8 }}>
+          {topLeft ?? (
+            <IconButton
+              icon="chevron-back"
+              variant="overlay"
+              onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
+              accessibilityLabel="Go back"
+            />
+          )}
+        </View>
         {topRight ? (
           <View className="absolute right-4" style={{ top: insets.top + 8 }}>
             {topRight}

@@ -3,6 +3,7 @@ import type {
   RecipeImprovementResult,
   HealthClassification,
   TranslatedRecipeContent,
+  RecipeSummaryContent,
 } from "@repo/types";
 
 import {
@@ -13,6 +14,7 @@ import {
   transcribeAudioPrompt,
   polishStepPrompt,
   translateRecipePrompt,
+  summarizeRecipePrompt,
 } from "./prompts";
 
 import {
@@ -141,6 +143,15 @@ export class AiClient {
     if (!text) throw new Error("Empty AI response");
 
     return parseJsonFromAi<TranslatedRecipeContent>(text);
+  }
+
+  async summarizeRecipe(recipe: StructuredRecipe): Promise<RecipeSummaryContent> {
+    const result = await this.generate(summarizeRecipePrompt(recipe));
+
+    const text = result.response.text();
+    if (!text) throw new Error("Empty AI response");
+
+    return parseJsonFromAi<RecipeSummaryContent>(text);
   }
 
   async classifyHealth(recipe: StructuredRecipe): Promise<HealthClassification> {

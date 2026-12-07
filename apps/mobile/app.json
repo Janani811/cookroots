@@ -45,7 +45,26 @@
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
       ],
-      "package": "com.sachinelavarasan.cookroots"
+      "package": "com.sachinelavarasan.cookroots",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "cookroots.vercel.app",
+              "pathPrefix": "/users"
+            },
+            {
+              "scheme": "https",
+              "host": "cookroots.vercel.app",
+              "pathPrefix": "/recipes"
+            }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ]
     },
     "web": {
       "favicon": "./assets/brand/logo.png"

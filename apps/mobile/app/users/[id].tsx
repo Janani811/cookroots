@@ -1,10 +1,11 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { View } from "react-native";
+import { Share, View } from "react-native";
 import { ProfileHeader } from "@/components/ProfileHeader";
 import { RecipeCard } from "@/components/recipe/RecipeCard";
 import { ProfileSkeleton } from "@/components/Skeletons";
 import { StatusView } from "@/components/StatusView";
+import { IconButton } from "@/components/ui/IconButton";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { api } from "@/lib/api";
@@ -80,11 +81,24 @@ export default function PublicProfileScreen() {
   const made = recipes.reduce((sum, r) => sum + (r.ratingsCount || 0), 0);
   const who = isSelf ? "you" : firstName(profile.name) ?? "this cook";
 
+  function shareProfile() {
+    if (!profile) return;
+    const baseUrl = (process.env.EXPO_PUBLIC_WEB_URL ?? "https://cookroots.vercel.app").trim().replace(/\/+$/, "");
+    const url = `${baseUrl}/users/${profile.id}`;
+    const name = profile.name || "A CookRoots cook";
+    Share.share({
+      title: `${name} on CookRoots`,
+      message: `${name} on CookRoots — ${url}`,
+      url,
+    }).catch(() => {});
+  }
+
   return (
     <ScreenContainer padded={false}>
       <ProfileHeader
         profile={profile}
         coverImageUrl={signature?.imageUrl}
+        topRight={<IconButton icon="share-outline" variant="overlay" onPress={shareProfile} accessibilityLabel="Share profile" />}
         stats={[
           { label: "Recipes", value: String(recipes.length) },
           { label: "Likes", value: formatCount(likes) },

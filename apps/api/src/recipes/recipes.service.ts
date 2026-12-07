@@ -17,6 +17,7 @@ import {
   recipeLikes,
   recipeNutrition,
   recipeRatings,
+  recipeSummaries,
   recipeTranslations,
   recipes,
   sql,
@@ -475,6 +476,85 @@ export class RecipesService {
     return translated;
   }
 
+  async summarize(id: string, viewerUserId?: string) {
+    const recipe = await this.findById(id, viewerUserId);
+
+    try {
+      const [cached] = await this.db
+        .select()
+        .from(recipeSummaries)
+        .where(eq(recipeSummaries.recipeId, id))
+        .limit(1);
+
+      if (cached) {
+        return {
+          overview: cached.overview,
+          keyIngredients: cached.keyIngredients,
+          quickTips: cached.quickTips,
+          source: 'cached' as const,
+        };
+      }
+    } catch {
+      // Cache table may not exist yet before migration:push; fall through to live summary.
+    }
+
+    try {
+      const summary = await this.aiService.summarizeRecipe({
+        title: recipe.title,
+        description: recipe.description ?? undefined,
+        ingredients: recipe.ingredients,
+        steps: recipe.steps,
+        cookingTimeMinutes: recipe.cookingTimeMinutes,
+        difficulty: recipe.difficulty,
+        tags: recipe.tags ?? [],
+      });
+
+      try {
+        await this.db
+          .insert(recipeSummaries)
+          .values({
+            recipeId: id,
+            overview: summary.overview,
+            keyIngredients: summary.keyIngredients,
+            quickTips: summary.quickTips,
+          })
+          .onConflictDoUpdate({
+            target: recipeSummaries.recipeId,
+            set: {
+              overview: summary.overview,
+              keyIngredients: summary.keyIngredients,
+              quickTips: summary.quickTips,
+              createdAt: new Date(),
+            },
+          });
+      } catch {
+        // Non-fatal if cache table isn't migrated yet.
+      }
+
+      return { ...summary, source: 'ai' as const };
+    } catch (err) {
+      this.logger.warn(
+        `Recipe summary AI failed for ${id}, using fallback: ${err instanceof Error ? err.message : err}`,
+      );
+      const timePart = recipe.cookingTimeMinutes
+        ? `Ready in about ${recipe.cookingTimeMinutes} minutes`
+        : 'A homemade dish';
+      const diffPart = recipe.difficulty ? ` (${recipe.difficulty})` : '';
+      const overview = recipe.description?.trim()
+        ? `${recipe.description.trim()} ${timePart}${diffPart} with ${recipe.ingredients.length} ingredients across ${recipe.steps.length} steps.`
+        : `${recipe.title}: ${timePart.toLowerCase()}${diffPart} using ${recipe.ingredients.length} ingredients across ${recipe.steps.length} steps.`;
+      return {
+        overview,
+        keyIngredients: recipe.ingredients.slice(0, 5).map((i) => i.name),
+        quickTips: recipe.steps
+          .slice(0, 3)
+          .map((s) => s.instructionText.split(/(?<=[.!?])\s+/)[0])
+          .filter(Boolean),
+        source: 'fallback' as const,
+      };
+    }
+  }
+
   async update(id: string, userId: string, dto: UpdateRecipeDto) {
     const [recipe] = await this.db
       .select()
@@ -538,6 +618,12 @@ export class RecipesService {
       await this.db
         .insert(media)
         .values({ recipeId: id, type: 'image', url: dto.imageUrl });
+    }
+
+    try {
+      await this.db.delete(recipeSummaries).where(eq(recipeSummaries.recipeId, id));
+    } catch {
+      // Ignore if cache table isn't migrated yet.
     }
 
     const updated = await this.findById(id, userId);

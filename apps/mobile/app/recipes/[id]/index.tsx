@@ -1,7 +1,7 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Image, Modal as RNModal, Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Image, Modal as RNModal, Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
 import {
   Extrapolation,
   FadeIn,
@@ -52,7 +52,7 @@ import { capitalize, formatCount, formatMinutes } from "@/lib/format";
 import { useRecipeDetail } from "@/lib/hooks/use-recipe-detail";
 import { useFocusedStatusBar } from "@/lib/hooks/use-status-bar";
 import { RECIPE_LANGUAGES, type RecipeLanguageCode } from "@/lib/languages";
-import { useTheme } from "@/lib/theme-context";
+import { useColors, useTheme } from "@/lib/theme-context";
 
 const HERO_HEIGHT = 400;
 /** How far the content sheet overlaps the photo. */
@@ -64,6 +64,7 @@ export default function RecipeDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const { theme } = useTheme();
+  const colors = useColors();
   const r = useRecipeDetail(id);
   const { recipe, user, display } = r;
 
@@ -78,6 +79,7 @@ export default function RecipeDetailScreen() {
   const [groceryListName, setGroceryListName] = useState("");
   const [addingToGrocery, setAddingToGrocery] = useState(false);
   const [translateOpen, setTranslateOpen] = useState(false);
+  const [summaryOpen, setSummaryOpen] = useState(false);
   const [barSolid, setBarSolid] = useState(false);
   const [tabsPinned, setTabsPinned] = useState(false);
   const [photoOpen, setPhotoOpen] = useState(false);
@@ -353,6 +355,15 @@ export default function RecipeDetailScreen() {
               <ActionButton icon="cart-outline" label="Shop" accessibilityLabel="Add ingredients to a grocery list" onPress={openGrocery} />
             )}
             <ActionButton
+              icon="sparkles-outline"
+              label="Summary"
+              active={!!r.summary}
+              onPress={() => {
+                setSummaryOpen(true);
+                r.summarize();
+              }}
+            />
+            <ActionButton
               icon="language-outline"
               label={r.translating ? "…" : "Translate"}
               active={!!r.translation}
@@ -573,6 +584,67 @@ export default function RecipeDetailScreen() {
         }
       >
         <Input label="List name" icon="list-outline" value={groceryListName} onChangeText={setGroceryListName} />
+      </Sheet>
+
+      <Sheet
+        visible={summaryOpen}
+        onClose={() => setSummaryOpen(false)}
+        title="Recipe summary"
+        subtitle={display.title}
+        footer={
+          <Button size="lg" fullWidth onPress={() => setSummaryOpen(false)}>
+            Done
+          </Button>
+        }
+      >
+        {r.summarizing && !r.summary ? (
+          <View className="items-center py-8" accessibilityLiveRegion="polite">
+            <ActivityIndicator color={colors.primary} />
+            <Text variant="bodySm" tone="muted" className="mt-3">
+              Summarizing this recipe…
+            </Text>
+          </View>
+        ) : r.summary ? (
+          <View className="gap-5 pb-2">
+            <Text variant="bodyLg">{r.summary.overview}</Text>
+            {r.summary.keyIngredients.length > 0 ? (
+              <View>
+                <Text variant="overline" tone="muted" className="mb-2">
+                  Key ingredients
+                </Text>
+                <View className="flex-row flex-wrap gap-2">
+                  {r.summary.keyIngredients.map((item) => (
+                    <Badge key={item} tone="neutral">
+                      {item}
+                    </Badge>
+                  ))}
+                </View>
+              </View>
+            ) : null}
+            {r.summary.quickTips.length > 0 ? (
+              <View>
+                <Text variant="overline" tone="muted" className="mb-2">
+                  Quick tips
+                </Text>
+                <View className="gap-2">
+                  {r.summary.quickTips.map((tip, idx) => (
+                    <View key={idx} className="flex-row items-start gap-2.5">
+                      <Icon name="checkmark-circle" size={16} color="primary" />
+                      <Text variant="bodySm" tone="soft" className="flex-1">
+                        {tip}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            ) : null}
+            {r.summary.source === "fallback" ? (
+              <Text variant="caption" tone="muted">
+                Quick offline summary — AI service was unavailable.
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
       </Sheet>
 
       <Sheet visible={translateOpen} onClose={() => setTranslateOpen(false)} title="Translate recipe" subtitle="Read it in another language. The original stays untouched.">

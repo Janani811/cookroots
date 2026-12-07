@@ -145,6 +145,13 @@ export type TranslatedRecipeContent = {
   steps: { stepNumber: number; instructionText: string }[];
 };
 
+export type RecipeSummaryContent = {
+  overview: string;
+  keyIngredients: string[];
+  quickTips: string[];
+  source?: "ai" | "cached" | "fallback";
+};
+
 export type GroceryItem = {
   id: string;
   listId: string;
@@ -589,6 +596,12 @@ export const api = {
     return request<TranslatedRecipeContent>(`/recipes/${recipeId}/translate`, {
       method: "POST",
       body: JSON.stringify({ language }),
+    });
+  },
+
+  summarizeRecipe(recipeId: string) {
+    return request<RecipeSummaryContent>(`/recipes/${recipeId}/summarize`, {
+      method: "POST",
     });
   },
 };

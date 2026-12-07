@@ -21,6 +21,31 @@ export type RecipePreview = {
   author: { name: string | null } | null;
 };
 
+export type UserProfilePreview = {
+  id: string;
+  name: string;
+  bio: string | null;
+  location: string | null;
+  profileImage: string | null;
+};
+
+/**
+ * Public user profile for link previews. Cached for 5 minutes.
+ */
+export async function getUserProfilePreview(id: string): Promise<UserProfilePreview | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  try {
+    const res = await fetch(`${SERVER_API_URL}/auth/users/${id}`, {
+      next: { revalidate: 300 },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as UserProfilePreview;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Public recipe data for link previews. Fetched anonymously, so private
  * recipes return null and get a generic preview. Cached for 5 minutes.

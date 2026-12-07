@@ -2,7 +2,7 @@ import { router } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import type { CommentData } from "@/components/CommentThread";
 import { isNetworkError } from "@/components/StatusView";
-import { api, type ReactionSummary, type TranslatedRecipeContent, type TriedPost } from "@/lib/api";
+import { api, type ReactionSummary, type RecipeSummaryContent, type TranslatedRecipeContent, type TriedPost } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { haptics } from "@/lib/haptics";
 import { addRecentlyViewed, removeRecentlyViewed } from "@/lib/recently-viewed";
@@ -36,6 +36,8 @@ export function useRecipeDetail(id: string) {
   const [translation, setTranslation] = useState<TranslatedRecipeContent | null>(null);
   const [translatedTo, setTranslatedTo] = useState<string | null>(null);
   const [translating, setTranslating] = useState(false);
+  const [summary, setSummary] = useState<RecipeSummaryContent | null>(null);
+  const [summarizing, setSummarizing] = useState(false);
   const [descriptionReactions, setDescriptionReactions] = useState<ReactionSummary[]>([]);
   const [related, setRelated] = useState<RecipeSummary[]>([]);
 
@@ -300,6 +302,34 @@ export function useRecipeDetail(id: string) {
     setTranslatedTo(null);
   }
 
+  async function summarize() {
+    if (summary || !recipe) return;
+    setSummarizing(true);
+    try {
+      const result = await api.summarizeRecipe(id);
+      setSummary(result);
+    } catch {
+      const timePart = recipe.cookingTimeMinutes
+        ? `Ready in about ${recipe.cookingTimeMinutes} minutes`
+        : "A homemade dish";
+      const diffPart = recipe.difficulty ? ` (${recipe.difficulty})` : "";
+      const overview = recipe.description?.trim()
+        ? `${recipe.description.trim()} ${timePart}${diffPart} with ${recipe.ingredients.length} ingredients across ${recipe.steps.length} steps.`
+        : `${recipe.title}: ${timePart.toLowerCase()}${diffPart} using ${recipe.ingredients.length} ingredients across ${recipe.steps.length} steps.`;
+      setSummary({
+        overview,
+        keyIngredients: recipe.ingredients.slice(0, 5).map((i) => i.name),
+        quickTips: recipe.steps
+          .slice(0, 3)
+          .map((s) => s.instructionText.split(/(?<=[.!?])\s+/)[0])
+          .filter(Boolean),
+        source: "fallback",
+      });
+    } finally {
+      setSummarizing(false);
+    }
+  }
+
   return {
     user,
     recipe,
@@ -336,6 +366,9 @@ export function useRecipeDetail(id: string) {
     translating,
     translate,
     showOriginal,
+    summary,
+    summarizing,
+    summarize,
     related,
   };
 }
