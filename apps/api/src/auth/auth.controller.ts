@@ -14,10 +14,7 @@ import type { Response } from 'express';
 import { CurrentUser } from '../common/current-user.decorator';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
-import {
-  AUTH_COOKIE_MAX_AGE_MS,
-  AUTH_COOKIE_NAME,
-} from './auth.constants';
+import { AUTH_COOKIE_MAX_AGE_MS, AUTH_COOKIE_NAME } from './auth.constants';
 import {
   ForgotPasswordDto,
   LoginDto,

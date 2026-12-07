@@ -1,11 +1,12 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { RecipeListItem } from "@/components/RecipeListItem";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
 import { api } from "@/lib/api";
+import { RecipeListSkeleton } from "@/components/Skeletons";
 import { useAuth } from "@/lib/auth-context";
 
 export default function HomeScreen() {
@@ -138,7 +139,7 @@ export default function HomeScreen() {
       </View>
 
       {loadingRecent ? (
-        <ActivityIndicator size="large" color="#4C9A2A" style={{ marginTop: 16 }} />
+        <View className="mt-3"><RecipeListSkeleton count={2} /></View>
       ) : recentRecipes.length === 0 ? (
         <Text className="mt-4 text-neutral-500 dark:text-neutral-400">No recipes yet. Be the first to post one!</Text>
       ) : (

@@ -45,6 +45,8 @@ export const recipeComments = pgTable("recipe_comments", {
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
+  // Set when the author edits the comment; null means never edited.
+  updatedAt: timestamp("updated_at", { withTimezone: true }),
 });
 
 export const commentLikes = pgTable(

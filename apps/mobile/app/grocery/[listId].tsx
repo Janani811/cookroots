@@ -1,7 +1,9 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, Text, View } from "react-native";
+import { Alert, Pressable, Text, View } from "react-native";
+import { RowsSkeleton } from "@/components/Skeletons";
+import { StatusView } from "@/components/StatusView";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
@@ -118,17 +120,22 @@ export default function GroceryListDetailScreen() {
 
   if (authLoading || loading) {
     return (
-      <View className="flex-1 items-center justify-center bg-white dark:bg-neutral-900">
-        <ActivityIndicator size="large" color="#4C9A2A" />
-      </View>
+      <ScreenContainer scrollEnabled={false}>
+        <RowsSkeleton rows={6} />
+      </ScreenContainer>
     );
   }
 
   if (!list) {
     return (
-      <ScreenContainer>
-        <Text className="text-danger">List not found.</Text>
-      </ScreenContainer>
+      <View className="flex-1 bg-white dark:bg-neutral-950">
+        <StatusView
+          emoji="🛒"
+          title="List not found"
+          description="This grocery list may have been deleted."
+          actions={[{ label: "Your grocery lists", onPress: () => router.replace("/grocery") }]}
+        />
+      </View>
     );
   }
 

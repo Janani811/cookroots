@@ -1,9 +1,10 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "@/components/ui/Button";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
 import { api, type AppNotification } from "@/lib/api";
+import { RowsSkeleton } from "@/components/Skeletons";
 import { useAuth } from "@/lib/auth-context";
 
 function notificationText(n: AppNotification): string {
@@ -72,9 +73,9 @@ export default function NotificationsScreen() {
 
   if (loading) {
     return (
-      <View className="flex-1 items-center justify-center bg-white dark:bg-neutral-900">
-        <ActivityIndicator size="large" color="#4C9A2A" />
-      </View>
+      <ScreenContainer scrollEnabled={false}>
+        <RowsSkeleton rows={5} />
+      </ScreenContainer>
     );
   }
 

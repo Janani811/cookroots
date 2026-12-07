@@ -17,7 +17,9 @@ describe('formatUptime', () => {
 
 describe('RootController', () => {
   it('renders an ok card when the db query succeeds', async () => {
-    const fakeDb = { execute: async () => [{ '?column?': 1 }] } as unknown as Database;
+    const fakeDb = {
+      execute: () => Promise.resolve([{ '?column?': 1 }]),
+    } as unknown as Database;
     const html = await new RootController(fakeDb).index();
 
     expect(html).toContain('<!doctype html>');
@@ -28,9 +30,7 @@ describe('RootController', () => {
 
   it('renders a degraded card when the db query throws', async () => {
     const fakeDb = {
-      execute: async () => {
-        throw new Error('no connection');
-      },
+      execute: () => Promise.reject(new Error('no connection')),
     } as unknown as Database;
     const html = await new RootController(fakeDb).index();
 

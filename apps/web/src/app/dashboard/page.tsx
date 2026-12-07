@@ -16,6 +16,7 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { SiteHeader } from "@/components/site-header";
 import { RecipeCard } from "@/components/recipe-card";
+import { RecipeGridSkeleton } from "@/components/skeletons";
 import { useTranslation } from "@/lib/i18n/i18n-provider";
 
 export default function DashboardPage() {
@@ -128,7 +129,7 @@ export default function DashboardPage() {
               </div>
             )}
             {loading ? (
-              <p className="text-muted-foreground">{t("common.loading")}</p>
+              <RecipeGridSkeleton count={4} />
             ) : userRecipes.length === 0 ? (
               <div className="text-center py-8">
                 <p className="text-muted-foreground mb-4">{t("dashboard.noRecipesYet")}</p>

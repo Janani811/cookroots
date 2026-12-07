@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { api, type GroceryList } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { SiteHeader } from "@/components/site-header";
+import { PageSkeleton } from "@/components/skeletons";
 import { useTranslation } from "@/lib/i18n/i18n-provider";
 
 export default function GroceryListDetailPage() {
@@ -160,14 +161,7 @@ export default function GroceryListDetailPage() {
   }
 
   if (authLoading || !user || loading) {
-    return (
-      <div className="min-h-screen bg-background">
-        <SiteHeader />
-        <div className="flex items-center justify-center min-h-[60vh]">
-          <p className="text-muted-foreground">{t("common.loading")}</p>
-        </div>
-      </div>
-    );
+    return <PageSkeleton />;
   }
 
   if (error || !list) {

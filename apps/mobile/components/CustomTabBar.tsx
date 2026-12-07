@@ -15,6 +15,7 @@ const icons = {
   browse: "magnify",
   create: "plus-circle-outline",
   dashboard: "chart-line",
+  saved: "bookmark-outline",
   profile: "account-outline",
 } as const;
 
@@ -57,7 +58,7 @@ export function CustomTabBar({ state, descriptors, navigation, insets }: TabBarP
               accessibilityRole="button"
               accessibilityState={focused ? { selected: true } : {}}
               accessibilityLabel={options.title ?? route.name}
-              className={`items-center justify-center rounded-full px-4 py-2.5 ${focused ? "bg-primary" : ""}`}
+              className={`items-center justify-center rounded-full px-3.5 py-2.5 ${focused ? "bg-primary" : ""}`}
             >
               <MaterialCommunityIcons
                 name={iconName as any}

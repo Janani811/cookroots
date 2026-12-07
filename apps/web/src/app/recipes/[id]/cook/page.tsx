@@ -7,6 +7,9 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { api, speakText, stopSpeaking } from "@/lib/api";
 import { SiteHeader } from "@/components/site-header";
+import { PageSkeleton } from "@/components/skeletons";
+import { StatusMessage } from "@/components/status-page";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useTranslation } from "@/lib/i18n/i18n-provider";
 
 export default function CookingModePage() {
@@ -80,12 +83,10 @@ export default function CookingModePage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-background">
-        <SiteHeader />
-        <div className="flex min-h-[60vh] items-center justify-center">
-          <p className="text-muted-foreground">{t("recipeCook.loadingCookingMode")}</p>
-        </div>
-      </div>
+      <PageSkeleton>
+        <Skeleton className="mb-6 h-3 w-full rounded-full" />
+        <Skeleton className="h-64 w-full rounded-2xl" />
+      </PageSkeleton>
     );
   }
 
@@ -93,12 +94,16 @@ export default function CookingModePage() {
     return (
       <div className="min-h-screen bg-background">
         <SiteHeader />
-        <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4">
-          <p className="text-destructive">{error || t("recipeDetail.recipeNotFound")}</p>
-          <Link href={`/recipes/${id}`} className={cn(buttonVariants())}>
-            {t("recipeCook.backToRecipe")}
-          </Link>
-        </div>
+        <StatusMessage
+          emoji="🍲"
+          title={t("status.recipeNotFoundTitle")}
+          description={t("status.recipeNotFoundDescription")}
+          actions={
+            <Link href="/recipes" className={cn(buttonVariants())}>
+              {t("status.browseRecipes")}
+            </Link>
+          }
+        />
       </div>
     );
   }

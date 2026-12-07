@@ -17,6 +17,7 @@ import {
 import { api, type GroceryList } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { SiteHeader } from "@/components/site-header";
+import { ListSkeleton, PageSkeleton } from "@/components/skeletons";
 import { useTranslation } from "@/lib/i18n/i18n-provider";
 
 export default function GroceryListsPage() {
@@ -68,14 +69,7 @@ export default function GroceryListsPage() {
   }
 
   if (authLoading || !user) {
-    return (
-      <div className="min-h-screen bg-background">
-        <SiteHeader />
-        <div className="flex items-center justify-center min-h-[60vh]">
-          <p className="text-muted-foreground">{t("common.loading")}</p>
-        </div>
-      </div>
-    );
+    return <PageSkeleton />;
   }
 
   return (
@@ -97,7 +91,7 @@ export default function GroceryListsPage() {
         )}
 
         {loading ? (
-          <p className="text-muted-foreground">{t("common.loading")}</p>
+          <ListSkeleton />
         ) : lists.length === 0 ? (
           <div className="rounded-2xl border border-dashed py-16 text-center">
             <div className="mx-auto mb-4 flex size-14 items-center justify-center rounded-full bg-muted text-muted-foreground">

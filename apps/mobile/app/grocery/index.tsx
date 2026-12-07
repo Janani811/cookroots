@@ -1,10 +1,11 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { Link, router } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, Text, View } from "react-native";
+import { Alert, Pressable, Text, View } from "react-native";
 import { Card } from "@/components/ui/Card";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
 import { api, type GroceryList } from "@/lib/api";
+import { RowsSkeleton } from "@/components/Skeletons";
 import { useAuth } from "@/lib/auth-context";
 
 export default function GroceryListsScreen() {
@@ -49,9 +50,9 @@ export default function GroceryListsScreen() {
 
   if (authLoading || loading) {
     return (
-      <View className="flex-1 items-center justify-center bg-white dark:bg-neutral-900">
-        <ActivityIndicator size="large" color="#4C9A2A" />
-      </View>
+      <ScreenContainer scrollEnabled={false}>
+        <RowsSkeleton rows={5} />
+      </ScreenContainer>
     );
   }
 

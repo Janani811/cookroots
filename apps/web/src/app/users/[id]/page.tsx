@@ -6,6 +6,12 @@ import { api, type PublicUser } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { SiteHeader } from "@/components/site-header";
 import { RecipeCard } from "@/components/recipe-card";
+import { RecipeGridSkeleton } from "@/components/skeletons";
+import { StatusMessage } from "@/components/status-page";
+import { Skeleton } from "@/components/ui/skeleton";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import Link from "next/link";
 import { useTranslation } from "@/lib/i18n/i18n-provider";
 
 export default function PublicProfilePage() {
@@ -54,10 +60,18 @@ export default function PublicProfilePage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-background flex flex-col">
+      <div className="min-h-screen bg-background">
         <SiteHeader />
-        <main className="flex-1 flex items-center justify-center text-muted-foreground">
-          {t("publicProfile.loading")}
+        <main className="mx-auto max-w-5xl px-6 py-10" role="status" aria-busy="true">
+          <div className="mb-10 flex items-center gap-5">
+            <Skeleton className="size-20 rounded-full" />
+            <div className="space-y-3">
+              <Skeleton className="h-7 w-48" />
+              <Skeleton className="h-4 w-64" />
+            </div>
+          </div>
+          <Skeleton className="mb-6 h-6 w-40" />
+          <RecipeGridSkeleton count={4} />
         </main>
       </div>
     );
@@ -65,11 +79,18 @@ export default function PublicProfilePage() {
 
   if (notFound || !profile) {
     return (
-      <div className="min-h-screen bg-background flex flex-col">
+      <div className="min-h-screen bg-background">
         <SiteHeader />
-        <main className="flex-1 flex items-center justify-center text-muted-foreground">
-          {t("publicProfile.notFound")}
-        </main>
+        <StatusMessage
+          emoji="🧑‍🍳"
+          title={t("status.userNotFoundTitle")}
+          description={t("status.userNotFoundDescription")}
+          actions={
+            <Link href="/recipes" className={cn(buttonVariants())}>
+              {t("status.browseRecipes")}
+            </Link>
+          }
+        />
       </div>
     );
   }

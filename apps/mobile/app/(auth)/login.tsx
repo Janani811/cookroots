@@ -22,8 +22,17 @@ export default function LoginScreen() {
     try {
       await login(email, password);
       router.replace("/(tabs)/profile");
-    } catch {
-      alert("Login failed. Please check your email and password.");
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "";
+      if (message.includes("Network request failed")) {
+        // fetch() couldn't reach the API at all — wrong EXPO_PUBLIC_API_URL,
+        // API not running, or phone not on the same network.
+        alert("Can't reach the server. Check your connection and try again.");
+      } else if (message.includes("Too many")) {
+        alert("Too many login attempts. Please wait a few minutes and try again.");
+      } else {
+        alert("Login failed. Please check your email and password.");
+      }
     } finally {
       setLoading(false);
     }

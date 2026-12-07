@@ -1,7 +1,8 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
+import { RecipeDetailSkeleton } from "@/components/Skeletons";
 import { ImagePickerField } from "@/components/ImagePickerField";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -129,11 +130,7 @@ export default function EditRecipeScreen() {
   }
 
   if (loading || authLoading) {
-    return (
-      <View className="flex-1 items-center justify-center bg-white dark:bg-neutral-900">
-        <ActivityIndicator size="large" color="#4C9A2A" />
-      </View>
-    );
+    return <RecipeDetailSkeleton />;
   }
 
   if (error && !title) {

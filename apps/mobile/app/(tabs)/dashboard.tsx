@@ -1,12 +1,13 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { RecipeListItem } from "@/components/RecipeListItem";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Chip } from "@/components/ui/Chip";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
 import { api } from "@/lib/api";
+import { RecipeListSkeleton } from "@/components/Skeletons";
 import { useAuth } from "@/lib/auth-context";
 
 type VisibilityTab = "all" | "public" | "private";
@@ -103,7 +104,7 @@ export default function DashboardScreen() {
       )}
 
       {loading ? (
-        <ActivityIndicator size="large" color="#4C9A2A" style={{ marginTop: 20 }} />
+        <View className="mt-3"><RecipeListSkeleton count={2} /></View>
       ) : recipes.length === 0 ? (
         <Text className="mt-4 text-neutral-500 dark:text-neutral-400">
           You haven't created any recipes yet. Start by creating one!

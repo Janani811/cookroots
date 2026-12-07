@@ -1,7 +1,9 @@
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import * as Speech from "expo-speech";
-import { ActivityIndicator, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import { RecipeDetailSkeleton } from "@/components/Skeletons";
+import { isNetworkError, StatusView } from "@/components/StatusView";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Chip } from "@/components/ui/Chip";
@@ -13,6 +15,8 @@ export default function CookModeScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [recipe, setRecipe] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<"network" | "notFound" | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const [step, setStep] = useState(0);
   const [autoRead, setAutoRead] = useState(false);
   const [speaking, setSpeaking] = useState(false);
@@ -23,13 +27,14 @@ export default function CookModeScreen() {
     if (!id) return;
     let cancelled = false;
     setLoading(true);
+    setLoadError(null);
     api
       .getRecipe(id)
       .then((data) => {
         if (!cancelled) setRecipe(data);
       })
-      .catch(() => {
-        if (!cancelled) setRecipe(null);
+      .catch((err) => {
+        if (!cancelled) setLoadError(isNetworkError(err) ? "network" : "notFound");
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -37,7 +42,7 @@ export default function CookModeScreen() {
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, reloadKey]);
 
   useEffect(() => {
     return () => {
@@ -80,12 +85,30 @@ export default function CookModeScreen() {
     if (current?.instructionText) speakStep(current.instructionText);
   }
 
-  if (loading || !recipe) {
+  if (loadError) {
     return (
-      <View className="flex-1 items-center justify-center bg-white dark:bg-neutral-900">
-        <ActivityIndicator size="large" color="#4C9A2A" />
+      <View className="flex-1 bg-white dark:bg-neutral-950">
+        {loadError === "network" ? (
+          <StatusView
+            emoji="📡"
+            title="Can't reach CookRoots"
+            description="Check your connection and try again."
+            actions={[{ label: "Try again", onPress: () => setReloadKey((k) => k + 1) }]}
+          />
+        ) : (
+          <StatusView
+            emoji="🍲"
+            title="Recipe not found"
+            description="This recipe may have been deleted or made private."
+            actions={[{ label: "Browse recipes", onPress: () => router.replace("/(tabs)/browse") }]}
+          />
+        )}
       </View>
     );
+  }
+
+  if (loading || !recipe) {
+    return <RecipeDetailSkeleton />;
   }
 
   return (

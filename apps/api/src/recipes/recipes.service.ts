@@ -20,6 +20,7 @@ import {
   recipes,
   sql,
   steps,
+  triedPosts,
   users,
   type Database,
 } from '@repo/db';
@@ -197,9 +198,7 @@ export class RecipesService {
     }
 
     // Bounded default so this can never turn into an unbounded full-table
-    // scan (recipes/comments had no limit at all before). `limit`/`page`
-    // are accepted from callers but not yet surfaced in the web/mobile UI —
-    // see the comment on SearchRecipesDto.
+    // scan. Browse screens page through with `page`/`limit` ("Load more").
     const limit = Math.min(Math.max(filters?.limit ?? 60, 1), 200);
     const page = Math.max(filters?.page ?? 1, 1);
     const offset = (page - 1) * limit;
@@ -208,7 +207,9 @@ export class RecipesService {
       .select()
       .from(recipes)
       .where(and(...conditions))
-      .orderBy(sql`${recipes.createdAt} desc`)
+      // `id` breaks ties so rows with equal createdAt can't repeat or be
+      // skipped across pages.
+      .orderBy(sql`${recipes.createdAt} desc`, sql`${recipes.id} desc`)
       .limit(limit)
       .offset(offset);
 
@@ -258,6 +259,11 @@ export class RecipesService {
       .from(recipeComments)
       .where(eq(recipeComments.recipeId, id));
 
+    const [triedResult] = await this.db
+      .select({ count: count() })
+      .from(triedPosts)
+      .where(eq(triedPosts.recipeId, id));
+
     let likedByViewer = false;
     if (viewerUserId) {
       const [like] = await this.db
@@ -283,6 +289,7 @@ export class RecipesService {
       author: author ?? null,
       likesCount: likesResult?.count ?? 0,
       commentsCount: commentsResult?.count ?? 0,
+      triedCount: triedResult?.count ?? 0,
       likedByViewer,
       nutrition,
       badges,
@@ -490,6 +497,11 @@ export class RecipesService {
         };
       }),
     ).then((results) => results.filter(Boolean));
+  }
+
+  /** Recipe rows → the same card shape `GET /recipes` returns (used by Saved). */
+  toCards(rows: RecipeRow[]) {
+    return Promise.all(rows.map((row) => this.attachCounts(row)));
   }
 
   private async attachCounts(recipe: RecipeRow) {

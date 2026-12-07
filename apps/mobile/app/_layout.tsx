@@ -1,8 +1,11 @@
-import { Stack } from "expo-router";
+import { Stack, type ErrorBoundaryProps } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { View } from "react-native";
+import { StatusView } from "@/components/StatusView";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AuthProvider } from "@/lib/auth-context";
 import { CreateRecipeProvider } from "@/lib/create-recipe-context";
+import { SavedProvider } from "@/lib/saved-context";
 import { ThemeProvider, useTheme } from "@/lib/theme-context";
 import "../global.css";
 
@@ -44,15 +47,37 @@ function ThemedStack() {
   );
 }
 
+/**
+ * Catches render crashes anywhere in the app. It replaces the root layout, so
+ * it renders outside the app's providers — keep it self-contained.
+ */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  if (__DEV__) console.error(error);
+  return (
+    <SafeAreaProvider>
+      <View className="flex-1 bg-white dark:bg-neutral-950">
+        <StatusView
+          emoji="🥘"
+          title="Something went wrong"
+          description="CookRoots hit an unexpected problem. Please try again."
+          actions={[{ label: "Try again", onPress: retry }]}
+        />
+      </View>
+    </SafeAreaProvider>
+  );
+}
+
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AuthProvider>
-        <CreateRecipeProvider>
-          <ThemeProvider>
-            <ThemedStack />
-          </ThemeProvider>
-        </CreateRecipeProvider>
+        <SavedProvider>
+          <CreateRecipeProvider>
+            <ThemeProvider>
+              <ThemedStack />
+            </ThemeProvider>
+          </CreateRecipeProvider>
+        </SavedProvider>
       </AuthProvider>
     </SafeAreaProvider>
   );

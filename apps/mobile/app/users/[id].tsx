@@ -1,6 +1,8 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Image, Text, View } from "react-native";
+import { Image, Text, View } from "react-native";
+import { ProfileSkeleton } from "@/components/Skeletons";
+import { StatusView } from "@/components/StatusView";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
@@ -48,18 +50,19 @@ export default function PublicProfileScreen() {
   }, [id]);
 
   if (loading) {
-    return (
-      <View className="flex-1 items-center justify-center bg-white dark:bg-neutral-950">
-        <ActivityIndicator size="large" color="#4C9A2A" />
-      </View>
-    );
+    return <ProfileSkeleton />;
   }
 
   if (notFound || !profile) {
     return (
-      <ScreenContainer>
-        <Text className="text-neutral-600 dark:text-neutral-400">This user couldn&apos;t be found.</Text>
-      </ScreenContainer>
+      <View className="flex-1 bg-white dark:bg-neutral-950">
+        <StatusView
+          emoji="🧑‍🍳"
+          title="Cook not found"
+          description="This profile doesn&apos;t exist or is no longer available."
+          actions={[{ label: "Browse recipes", onPress: () => router.replace("/(tabs)/browse") }]}
+        />
+      </View>
     );
   }
 

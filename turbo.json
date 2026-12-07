@@ -33,6 +33,11 @@
       "inputs": ["src/**", "**/*.ts", "**/*.tsx", ".eslintrc*", "$TURBO_DEFAULT$"],
       "cache": true
     },
+    "lint:check": {
+      "dependsOn": ["^build"],
+      "inputs": ["src/**", "**/*.ts", "**/*.tsx", "eslint.config.*", "$TURBO_DEFAULT$"],
+      "cache": true
+    },
     "check-types": {
       "dependsOn": ["^check-types"],
       "inputs": ["src/**", "tsconfig.json", "$TURBO_DEFAULT$"],

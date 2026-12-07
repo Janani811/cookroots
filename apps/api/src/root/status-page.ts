@@ -19,7 +19,9 @@ export function formatUptime(seconds: number): string {
     [total % 60, 's'],
   ];
   const nonZero = parts.filter(([value]) => value > 0);
-  const shown = (nonZero.length > 0 ? nonZero : [[0, 's'] as [number, string]]).slice(0, 2);
+  const shown = (
+    nonZero.length > 0 ? nonZero : [[0, 's'] as [number, string]]
+  ).slice(0, 2);
   return shown.map(([value, unit]) => `${value}${unit}`).join(' ');
 }
 

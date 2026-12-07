@@ -159,12 +159,7 @@ export class SearchRecipesDto {
   @IsUUID()
   createdBy?: string;
 
-  /**
-   * Both optional and currently unused by the web/mobile clients (they get
-   * a bounded default page back regardless — see RecipesService.findAll).
-   * Accepted here so a "load more" UI can be added later without another
-   * breaking API change.
-   */
+  /** Optional paging for "Load more"; defaults to page 1 of 60 (see findAll). */
   @IsOptional()
   @Type(() => Number)
   @IsInt()

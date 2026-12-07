@@ -7,6 +7,9 @@ export const AUTH_COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7d, matches JW
  * The web app relies on the httpOnly auth cookie; the mobile app (no
  * cookie jar) sends a Bearer token instead. Guards accept either.
  */
+/** Express request after one of the auth guards has run. */
+export type AuthenticatedRequest = Request & { userId?: string };
+
 export function extractToken(request: Request): string | null {
   const authHeader = request.headers.authorization;
   if (authHeader) {
@@ -14,7 +17,9 @@ export function extractToken(request: Request): string | null {
     if (scheme === 'Bearer' && token) return token;
   }
 
-  const cookieToken = (request as Request & { cookies?: Record<string, string> })
-    .cookies?.[AUTH_COOKIE_NAME];
-  return cookieToken ?? null;
+  // cookie-parser types `cookies` as `any`; narrow it explicitly.
+  const { cookies } = request as unknown as {
+    cookies?: Record<string, string | undefined>;
+  };
+  return cookies?.[AUTH_COOKIE_NAME] ?? null;
 }

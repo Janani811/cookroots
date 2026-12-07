@@ -4,6 +4,7 @@ import "./globals.css";
 import { Geist } from "next/font/google";
 import { cn } from "@/lib/utils";
 import { AuthProvider } from "@/lib/auth";
+import { SavedProvider } from "@/lib/saved";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider, THEME_INIT_SCRIPT } from "@/theme/theme-provider";
 import { I18nProvider, LOCALE_INIT_SCRIPT } from "@/lib/i18n/i18n-provider";
@@ -19,10 +20,26 @@ const geistMono = localFont({
   variable: "--font-geist-mono",
 });
 
+const SITE_URL =
+  process.env.NEXT_PUBLIC_SITE_URL ??
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : "http://localhost:3000");
+
+const SITE_DESCRIPTION =
+  "Voice-first recipe platform with AI structuring and hands-free cooking mode.";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: "CookRoots — AI cooking instructions",
-  description:
-    "Voice-first recipe platform with AI structuring and hands-free cooking mode.",
+  description: SITE_DESCRIPTION,
+  openGraph: {
+    type: "website",
+    siteName: "CookRoots",
+    title: "CookRoots",
+    description: SITE_DESCRIPTION,
+  },
+  twitter: { card: "summary_large_image" },
 };
 
 export default function RootLayout({
@@ -39,7 +56,9 @@ export default function RootLayout({
       <body className={`${geistSans.variable} ${geistMono.variable}`} suppressHydrationWarning>
         <I18nProvider>
           <ThemeProvider>
-            <AuthProvider>{children}</AuthProvider>
+            <AuthProvider>
+              <SavedProvider>{children}</SavedProvider>
+            </AuthProvider>
             <Toaster />
           </ThemeProvider>
         </I18nProvider>

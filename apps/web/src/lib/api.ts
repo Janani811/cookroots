@@ -55,6 +55,25 @@ export type PublicUser = Omit<User, "email">;
 
 export type NotificationType = "like" | "comment" | "reply" | "rating" | "tried";
 
+export type RecipeCollection = {
+  id: string;
+  name: string;
+  createdAt: string;
+  recipeCount: number;
+  coverImageUrl: string | null;
+};
+
+export type SavedState = { saved: boolean; collectionIds: string[] };
+
+export type TriedPost = {
+  id: string;
+  imageUrl: string | null;
+  comment: string | null;
+  rating: number | null;
+  createdAt: string;
+  user: { id: string; name: string | null; profileImage: string | null };
+};
+
 export type ReactionSummary = {
   emoji: string;
   count: number;
@@ -143,11 +162,15 @@ export const api = {
     search?: string;
     difficulty?: string;
     createdBy?: string;
+    page?: number;
+    limit?: number;
   }) {
     const query = new URLSearchParams();
     if (params?.search) query.append("search", params.search);
     if (params?.difficulty) query.append("difficulty", params.difficulty);
     if (params?.createdBy) query.append("createdBy", params.createdBy);
+    if (params?.page) query.append("page", String(params.page));
+    if (params?.limit) query.append("limit", String(params.limit));
     return request<any[]>(`/recipes?${query}`);
   },
 
@@ -222,6 +245,19 @@ export const api = {
 
   async getComments(recipeId: string) {
     return request<any[]>(`/recipes/${recipeId}/comments`);
+  },
+
+  async updateComment(recipeId: string, commentId: string, content: string) {
+    return request<{ id: string; content: string; updatedAt: string }>(
+      `/recipes/${recipeId}/comments/${commentId}`,
+      { method: "PATCH", data: { content } }
+    );
+  },
+
+  async deleteComment(recipeId: string, commentId: string) {
+    return request<{ success: boolean }>(`/recipes/${recipeId}/comments/${commentId}`, {
+      method: "DELETE",
+    });
   },
 
   async addComment(recipeId: string, text: string, parentCommentId?: string) {
@@ -398,6 +434,69 @@ export const api = {
     return request<any>(`/recipes/${recipeId}/tried`, {
       method: "POST",
       data,
+    });
+  },
+
+  // Saved recipes & collections
+  async getSavedRecipes() {
+    return request<any[]>("/saved");
+  },
+
+  async getSavedIds() {
+    return request<string[]>("/saved/ids");
+  },
+
+  async getSavedState(recipeId: string) {
+    return request<SavedState>(`/saved/${recipeId}`);
+  },
+
+  async saveRecipe(recipeId: string) {
+    return request<{ saved: boolean }>(`/saved/${recipeId}`, { method: "POST" });
+  },
+
+  async unsaveRecipe(recipeId: string) {
+    return request<{ saved: boolean }>(`/saved/${recipeId}`, { method: "DELETE" });
+  },
+
+  async getCollections() {
+    return request<RecipeCollection[]>("/collections");
+  },
+
+  async getCollection(id: string) {
+    return request<RecipeCollection & { recipes: any[] }>(`/collections/${id}`);
+  },
+
+  async createCollection(name: string) {
+    return request<RecipeCollection>("/collections", { method: "POST", data: { name } });
+  },
+
+  async renameCollection(id: string, name: string) {
+    return request<RecipeCollection>(`/collections/${id}`, { method: "PATCH", data: { name } });
+  },
+
+  async deleteCollection(id: string) {
+    return request<{ success: boolean }>(`/collections/${id}`, { method: "DELETE" });
+  },
+
+  async addToCollection(id: string, recipeId: string) {
+    return request<{ success: boolean }>(`/collections/${id}/recipes/${recipeId}`, {
+      method: "PUT",
+    });
+  },
+
+  async removeFromCollection(id: string, recipeId: string) {
+    return request<{ success: boolean }>(`/collections/${id}/recipes/${recipeId}`, {
+      method: "DELETE",
+    });
+  },
+
+  async getTriedPosts(recipeId: string) {
+    return request<TriedPost[]>(`/recipes/${recipeId}/tried`);
+  },
+
+  async deleteTriedPost(recipeId: string, postId: string) {
+    return request<{ success: boolean }>(`/recipes/${recipeId}/tried/${postId}`, {
+      method: "DELETE",
     });
   },
 

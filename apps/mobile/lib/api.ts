@@ -65,6 +65,25 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
 export type NotificationType = "like" | "comment" | "reply" | "rating" | "tried";
 
+export type RecipeCollection = {
+  id: string;
+  name: string;
+  createdAt: string;
+  recipeCount: number;
+  coverImageUrl: string | null;
+};
+
+export type SavedState = { saved: boolean; collectionIds: string[] };
+
+export type TriedPost = {
+  id: string;
+  imageUrl: string | null;
+  comment: string | null;
+  rating: number | null;
+  createdAt: string;
+  user: { id: string; name: string | null; profileImage: string | null };
+};
+
 export type ReactionSummary = {
   emoji: string;
   count: number;
@@ -157,11 +176,19 @@ export const api = {
   },
 
   // Recipe CRUD
-  getRecipes(params?: { search?: string; difficulty?: string; createdBy?: string }) {
+  getRecipes(params?: {
+    search?: string;
+    difficulty?: string;
+    createdBy?: string;
+    page?: number;
+    limit?: number;
+  }) {
     const query = new URLSearchParams();
     if (params?.search) query.append("search", params.search);
     if (params?.difficulty) query.append("difficulty", params.difficulty);
     if (params?.createdBy) query.append("createdBy", params.createdBy);
+    if (params?.page) query.append("page", String(params.page));
+    if (params?.limit) query.append("limit", String(params.limit));
     return request<any[]>(`/recipes?${query}`);
   },
 
@@ -229,6 +256,19 @@ export const api = {
   // Comments
   getComments(recipeId: string) {
     return request<any[]>(`/recipes/${recipeId}/comments`);
+  },
+
+  updateComment(recipeId: string, commentId: string, content: string) {
+    return request<{ id: string; content: string; updatedAt: string }>(
+      `/recipes/${recipeId}/comments/${commentId}`,
+      { method: "PATCH", body: JSON.stringify({ content }) }
+    );
+  },
+
+  deleteComment(recipeId: string, commentId: string) {
+    return request<{ success: boolean }>(`/recipes/${recipeId}/comments/${commentId}`, {
+      method: "DELETE",
+    });
   },
 
   addComment(recipeId: string, text: string, parentCommentId?: string) {
@@ -303,6 +343,71 @@ export const api = {
     return request<any>(`/recipes/${recipeId}/tried`, {
       method: "POST",
       body: JSON.stringify(data),
+    });
+  },
+
+  // Saved recipes & collections
+  getSavedRecipes() {
+    return request<any[]>("/saved");
+  },
+
+  getSavedIds() {
+    return request<string[]>("/saved/ids");
+  },
+
+  getSavedState(recipeId: string) {
+    return request<SavedState>(`/saved/${recipeId}`);
+  },
+
+  saveRecipe(recipeId: string) {
+    return request<{ saved: boolean }>(`/saved/${recipeId}`, { method: "POST" });
+  },
+
+  unsaveRecipe(recipeId: string) {
+    return request<{ saved: boolean }>(`/saved/${recipeId}`, { method: "DELETE" });
+  },
+
+  getCollections() {
+    return request<RecipeCollection[]>("/collections");
+  },
+
+  getCollection(id: string) {
+    return request<RecipeCollection & { recipes: any[] }>(`/collections/${id}`);
+  },
+
+  createCollection(name: string) {
+    return request<RecipeCollection>("/collections", {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    });
+  },
+
+  renameCollection(id: string, name: string) {
+    return request<RecipeCollection>(`/collections/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ name }),
+    });
+  },
+
+  deleteCollection(id: string) {
+    return request<{ success: boolean }>(`/collections/${id}`, { method: "DELETE" });
+  },
+
+  addToCollection(id: string, recipeId: string) {
+    return request<{ success: boolean }>(`/collections/${id}/recipes/${recipeId}`, { method: "PUT" });
+  },
+
+  removeFromCollection(id: string, recipeId: string) {
+    return request<{ success: boolean }>(`/collections/${id}/recipes/${recipeId}`, { method: "DELETE" });
+  },
+
+  getTriedPosts(recipeId: string) {
+    return request<TriedPost[]>(`/recipes/${recipeId}/tried`);
+  },
+
+  deleteTriedPost(recipeId: string, postId: string) {
+    return request<{ success: boolean }>(`/recipes/${recipeId}/tried/${postId}`, {
+      method: "DELETE",
     });
   },
 

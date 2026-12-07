@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Image, Pressable, Text, TextInput, View } from "react-native";
+import { Image, Pressable, Text, TextInput, View } from "react-native";
 import { ImagePickerField } from "@/components/ImagePickerField";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -11,7 +11,12 @@ import { StarRating } from "@/components/ui/StarRating";
 import { EmojiReactions } from "@/components/EmojiReactions";
 import { EmojiPickerButton } from "@/components/EmojiPickerButton";
 import { CommentThread, type CommentData } from "@/components/CommentThread";
-import { api, type ReactionSummary, type TranslatedRecipeContent } from "@/lib/api";
+import { TriedGallery } from "@/components/TriedGallery";
+import { SaveRecipeButton } from "@/components/SaveRecipeButton";
+import { AddingToCollectionBanner } from "@/components/AddingToCollectionBanner";
+import { RecipeDetailSkeleton } from "@/components/Skeletons";
+import { isNetworkError, StatusView } from "@/components/StatusView";
+import { api, type ReactionSummary, type TranslatedRecipeContent, type TriedPost } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { RECIPE_LANGUAGES } from "@/lib/languages";
 
@@ -30,7 +35,7 @@ export default function RecipeDetailScreen() {
   const { user } = useAuth();
   const [recipe, setRecipe] = useState<any | null>(null);
   const [comments, setComments] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<"network" | "notFound" | null>(null);
   const [liked, setLiked] = useState(false);
   const [myRating, setMyRating] = useState(0);
   const [commentText, setCommentText] = useState("");
@@ -40,6 +45,7 @@ export default function RecipeDetailScreen() {
   const [triedComment, setTriedComment] = useState("");
   const [triedImageUrl, setTriedImageUrl] = useState<string | null>(null);
   const [submittingTried, setSubmittingTried] = useState(false);
+  const [triedPosts, setTriedPosts] = useState<TriedPost[]>([]);
   const [groceryOpen, setGroceryOpen] = useState(false);
   const [groceryListName, setGroceryListName] = useState("");
   const [addingToGrocery, setAddingToGrocery] = useState(false);
@@ -49,6 +55,7 @@ export default function RecipeDetailScreen() {
   const [descriptionReactions, setDescriptionReactions] = useState<ReactionSummary[]>([]);
 
   const isOwner = Boolean(user && recipe?.createdBy === user.id);
+  const myTriedPost = user ? triedPosts.find((p) => p.user.id === user.id) : undefined;
   const displayTitle = translation?.title ?? recipe?.title;
   const displayDescription = translation?.description ?? recipe?.description;
   const displayIngredients = translation?.ingredients ?? recipe?.ingredients;
@@ -58,6 +65,7 @@ export default function RecipeDetailScreen() {
     if (!id) return;
     loadRecipe();
     loadComments();
+    loadTriedPosts();
     api
       .getReactions(id)
       .then((data) => setDescriptionReactions(Array.isArray(data) ? data : []))
@@ -71,16 +79,35 @@ export default function RecipeDetailScreen() {
       .catch(() => {});
   }
 
+  function loadTriedPosts() {
+    return api
+      .getTriedPosts(id)
+      .then((data) => setTriedPosts(Array.isArray(data) ? data : []))
+      .catch(() => {});
+  }
+
+  async function handleDeleteTriedPost(postId: string) {
+    try {
+      await api.deleteTriedPost(id, postId);
+      setTriedPosts((prev) => prev.filter((p) => p.id !== postId));
+      setRecipe((prev: any) => ({ ...prev, triedCount: Math.max(0, (prev?.triedCount || 0) - 1) }));
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Failed to delete post");
+    }
+  }
+
   function loadRecipe() {
-    setLoading(true);
+    setLoadError(null);
     return api
       .getRecipe(id)
       .then((data) => {
         setRecipe(data);
         setLiked(!!data.likedByViewer);
       })
-      .catch(() => setRecipe(null))
-      .finally(() => setLoading(false));
+      .catch((err) => {
+        // A failed background refresh keeps showing the recipe we already have.
+        setLoadError(isNetworkError(err) ? "network" : "notFound");
+      });
   }
 
   async function handleLike() {
@@ -154,6 +181,34 @@ export default function RecipeDetailScreen() {
       setComments((prev) => [newReply, ...prev]);
     } catch (err) {
       alert(err instanceof Error ? err.message : "Failed to add reply");
+    }
+  }
+
+  async function handleEditComment(commentId: string, content: string) {
+    try {
+      const updated = await api.updateComment(id, commentId, content);
+      setComments((prev) =>
+        prev.map((c) =>
+          c.id === commentId
+            ? { ...c, text: updated.content, content: updated.content, updatedAt: updated.updatedAt }
+            : c
+        )
+      );
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Failed to update comment");
+      throw err;
+    }
+  }
+
+  async function handleDeleteComment(commentId: string) {
+    try {
+      await api.deleteComment(id, commentId);
+      // Replies are deleted server-side with their parent, so drop them too.
+      const removed = comments.filter((c) => c.id === commentId || c.parentCommentId === commentId).length;
+      setComments((prev) => prev.filter((c) => c.id !== commentId && c.parentCommentId !== commentId));
+      setRecipe((prev: any) => ({ ...prev, commentsCount: Math.max(0, (prev?.commentsCount || 0) - removed) }));
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Failed to delete comment");
     }
   }
 
@@ -237,6 +292,10 @@ export default function RecipeDetailScreen() {
       router.push("/(auth)/login");
       return;
     }
+    // Pre-fill with the viewer's existing post so saving edits it.
+    setTriedRating(myTriedPost?.rating ?? 0);
+    setTriedComment(myTriedPost?.comment ?? "");
+    setTriedImageUrl(myTriedPost?.imageUrl ?? null);
     setTriedOpen(true);
   }
 
@@ -253,6 +312,7 @@ export default function RecipeDetailScreen() {
       setTriedRating(0);
       setTriedImageUrl(null);
       loadRecipe();
+      loadTriedPosts();
     } catch (err) {
       alert(err instanceof Error ? err.message : "Failed to save");
     } finally {
@@ -295,16 +355,38 @@ export default function RecipeDetailScreen() {
     }
   }
 
-  if (loading || !recipe) {
+  if (!recipe && loadError) {
     return (
-      <View className="flex-1 items-center justify-center bg-white dark:bg-neutral-900">
-        <ActivityIndicator size="large" color="#4C9A2A" />
+      <View className="flex-1 bg-white dark:bg-neutral-950">
+        {loadError === "network" ? (
+          <StatusView
+            emoji="📡"
+            title="Can't reach CookRoots"
+            description="Check your connection and try again."
+            actions={[{ label: "Try again", onPress: loadRecipe }]}
+          />
+        ) : (
+          <StatusView
+            emoji="🍲"
+            title="Recipe not found"
+            description="This recipe may have been deleted, made private, or the link might be wrong."
+            actions={[
+              { label: "Browse recipes", onPress: () => router.replace("/(tabs)/browse") },
+              { label: "Go back", variant: "outline", onPress: () => (router.canGoBack() ? router.back() : router.replace("/")) },
+            ]}
+          />
+        )}
       </View>
     );
   }
 
+  if (!recipe) {
+    return <RecipeDetailSkeleton />;
+  }
+
   return (
     <ScreenContainer>
+      <AddingToCollectionBanner className="mb-4" />
       {recipe.imageUrl ? (
         <Image
           source={{ uri: recipe.imageUrl }}
@@ -350,10 +432,11 @@ export default function RecipeDetailScreen() {
         <Button className="flex-1" variant={liked ? "primary" : "outline"} size="sm" onPress={handleLike}>
           {liked ? "❤️ Liked" : "🤍 Like"}
         </Button>
-        <Button className="flex-1" variant="outline" size="sm" onPress={openTried}>
-          ✅ Tried
-        </Button>
+        <SaveRecipeButton recipeId={id} className="flex-1" />
       </View>
+      <Button className="mt-2" variant="outline" size="sm" onPress={openTried}>
+        {myTriedPost ? "✅ You tried this" : "📸 Mark as tried"}
+      </Button>
 
       <View className="mt-3 flex-row items-center justify-between rounded-lg border border-neutral-200 dark:border-neutral-800 px-3 py-2.5">
         <Text className="text-sm font-medium text-neutral-700 dark:text-neutral-300">Rate this recipe</Text>
@@ -385,6 +468,8 @@ export default function RecipeDetailScreen() {
         </Card>
       ))}
 
+      <TriedGallery posts={triedPosts} currentUserId={user?.id} onDelete={handleDeleteTriedPost} />
+
       <Text className="mt-6 text-lg font-semibold text-neutral-900 dark:text-neutral-50">Comments</Text>
       {comments.filter((c) => !c.parentCommentId).length > 0 ? (
         comments
@@ -399,6 +484,12 @@ export default function RecipeDetailScreen() {
                 handleReact("comment", commentId, emoji, reactedByViewer)
               }
               onSubmitReply={handleSubmitReply}
+              manage={{
+                currentUserId: user?.id,
+                recipeOwnerId: recipe.createdBy,
+                onEdit: handleEditComment,
+                onDelete: handleDeleteComment,
+              }}
             />
           ))
       ) : (
@@ -424,7 +515,7 @@ export default function RecipeDetailScreen() {
         Start cooking mode
       </Button>
 
-      <Modal visible={triedOpen} onClose={() => setTriedOpen(false)} title="Mark as tried">
+      <Modal visible={triedOpen} onClose={() => setTriedOpen(false)} title={myTriedPost ? "Edit your tried-it post" : "Mark as tried"}>
         <Text className="mb-2 text-sm font-medium text-neutral-700 dark:text-neutral-300">How did it turn out?</Text>
         <StarRating value={triedRating} onChange={setTriedRating} />
         <View className="mt-4">

@@ -3,6 +3,8 @@ import {
   Delete,
   Get,
   Param,
+  ParseUUIDPipe,
+  Patch,
   Post,
   Body,
   UseGuards,
@@ -16,6 +18,7 @@ import {
   ReactDto,
   RateRecipeDto,
   TriedPostDto,
+  UpdateCommentDto,
 } from './dto/social.dto';
 import { SocialService } from './social.service';
 
@@ -64,6 +67,32 @@ export class SocialController {
       content,
       dto.parentCommentId,
     );
+  }
+
+  @Patch('comments/:commentId')
+  @UseGuards(JwtAuthGuard)
+  updateComment(
+    @Param('recipeId', ParseUUIDPipe) recipeId: string,
+    @Param('commentId', ParseUUIDPipe) commentId: string,
+    @Body() dto: UpdateCommentDto,
+    @CurrentUser() userId: string,
+  ) {
+    return this.socialService.updateComment(
+      recipeId,
+      commentId,
+      userId,
+      dto.content,
+    );
+  }
+
+  @Delete('comments/:commentId')
+  @UseGuards(JwtAuthGuard)
+  deleteComment(
+    @Param('recipeId', ParseUUIDPipe) recipeId: string,
+    @Param('commentId', ParseUUIDPipe) commentId: string,
+    @CurrentUser() userId: string,
+  ) {
+    return this.socialService.deleteComment(recipeId, commentId, userId);
   }
 
   @Post('comments/:commentId/like')
@@ -135,6 +164,25 @@ export class SocialController {
     @CurrentUser() userId: string,
   ) {
     return this.socialService.rate(recipeId, userId, dto.rating);
+  }
+
+  @Get('tried')
+  @UseGuards(OptionalAuthGuard)
+  getTried(
+    @Param('recipeId', ParseUUIDPipe) recipeId: string,
+    @CurrentUser() userId?: string,
+  ) {
+    return this.socialService.getTriedPosts(recipeId, userId);
+  }
+
+  @Delete('tried/:postId')
+  @UseGuards(JwtAuthGuard)
+  deleteTried(
+    @Param('recipeId', ParseUUIDPipe) recipeId: string,
+    @Param('postId', ParseUUIDPipe) postId: string,
+    @CurrentUser() userId: string,
+  ) {
+    return this.socialService.deleteTriedPost(recipeId, postId, userId);
   }
 
   @Post('tried')
