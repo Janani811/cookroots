@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import { sizedImage } from "@/lib/images";
 import Link from "next/link";
 import type { User } from "@/lib/api";
 import { useTranslation } from "@/lib/i18n/i18n-provider";
@@ -49,7 +50,7 @@ export function ProfileDropdown({
         {user.profileImage ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={user.profileImage}
+            src={sizedImage(user.profileImage, "avatar")}
             alt={user.name}
             className="h-8 w-8 rounded-full object-cover"
           />

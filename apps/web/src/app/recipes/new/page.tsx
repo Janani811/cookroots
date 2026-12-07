@@ -12,14 +12,22 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 // import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { SiteHeader } from "@/components/site-header";
 import { RECIPE_LANGUAGES, type RecipeLanguageCode } from "@/lib/languages";
+import { SUGGESTED_RECIPE_TAGS } from "@/lib/recipe-tags";
 import { SortableList, type Keyed } from "@/components/sortable-list";
-import { Sparkles } from "lucide-react";
+import { Sparkles, Trash2 } from "lucide-react";
 import { useTranslation } from "@/lib/i18n/i18n-provider";
 
 type RecipeStep = {
@@ -64,12 +72,14 @@ export default function CreateRecipePage() {
   const router = useRouter();
   const { t } = useTranslation();
   const [step, setStep] = useState<"input" | "preview" | "details">("input");
-  const [inputMethod, setInputMethod] = useState<"text" | "voice">("text");
+  const [inputMethod, setInputMethod] = useState<"text" | "voice" | "manual">("text");
   const [recipeText, setRecipeText] = useState("");
   const [language, setLanguage] = useState<RecipeLanguageCode | "auto">("auto");
   const [structured, setStructured] = useState<StructuredRecipe | null>(null);
+  const [manualEntry, setManualEntry] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>("");
+  const [resetDialogOpen, setResetDialogOpen] = useState(false);
 
   // Final recipe details
   const [title, setTitle] = useState("");
@@ -139,6 +149,7 @@ export default function CreateRecipePage() {
       setSteps(withKeys(result.steps || []));
       setCookingTime(result.cookingTimeMinutes || null);
       setImproveHistory([]);
+      setManualEntry(false);
       setStep("preview");
     } catch (err) {
       setError(t("recipeNew.structureFailed"));
@@ -146,6 +157,54 @@ export default function CreateRecipePage() {
     } finally {
       setLoading(false);
     }
+  }
+
+  /** Skip AI structuring entirely — jump to the same editable review step, blank, for manual entry. */
+  function handleManualEntry() {
+    setStructured({
+      title: "",
+      description: "",
+      ingredients: [],
+      steps: [],
+      cookingTimeMinutes: null,
+      difficulty: "medium",
+      tags: [],
+    });
+    setTitle("");
+    setDescription("");
+    setDifficulty("medium");
+    setTags([]);
+    setIngredients([]);
+    setSteps([]);
+    setCookingTime(null);
+    setImproveHistory([]);
+    setManualEntry(true);
+    setError("");
+    setStep("preview");
+  }
+
+  /** Clears every field back to blank so the user can start the recipe over from scratch. */
+  function handleReset() {
+    setStructured({
+      title: "",
+      description: "",
+      ingredients: [],
+      steps: [],
+      cookingTimeMinutes: null,
+      difficulty: "medium",
+      tags: [],
+    });
+    setTitle("");
+    setDescription("");
+    setDifficulty("medium");
+    setTags([]);
+    setIngredients([]);
+    setSteps([]);
+    setCookingTime(null);
+    setImproveHistory([]);
+    setError("");
+    setResetDialogOpen(false);
+    toast.success(t("recipeNew.resetToast"));
   }
 
   async function handleTranscribe(blob: Blob) {
@@ -348,6 +407,10 @@ export default function CreateRecipePage() {
     setTags(tags.filter((t) => t !== tag));
   }
 
+  function addSuggestedTag(tag: string) {
+    if (!tags.includes(tag)) setTags([...tags, tag]);
+  }
+
   function removeIngredient(index: number) {
     setIngredients(ingredients.filter((_, i) => i !== index));
   }
@@ -473,6 +536,22 @@ export default function CreateRecipePage() {
                     </p>
                   </div>
                 </label>
+
+                <label className="flex items-center gap-3 p-4 border rounded-lg cursor-pointer hover:bg-accent">
+                  <input
+                    type="radio"
+                    name="method"
+                    value="manual"
+                    checked={inputMethod === "manual"}
+                    onChange={() => setInputMethod("manual")}
+                  />
+                  <div>
+                    <p className="font-semibold">{t("recipeNew.manualEntry")}</p>
+                    <p className="text-sm text-muted-foreground">
+                      {t("recipeNew.manualEntryDescription")}
+                    </p>
+                  </div>
+                </label>
               </div>
 
               {inputMethod === "voice" && (
@@ -504,43 +583,57 @@ export default function CreateRecipePage() {
                 </div>
               )}
 
-              <div className="space-y-3">
-                <label className="text-sm font-semibold">{t("recipeNew.recipeLanguage")}</label>
-                <select
-                  value={language}
-                  onChange={(e) =>
-                    setLanguage(e.target.value as RecipeLanguageCode | "auto")
-                  }
-                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+              {inputMethod === "manual" ? (
+                <p className="text-sm text-muted-foreground p-4 border rounded-lg bg-muted/30">
+                  {t("recipeNew.manualEntryHint")}
+                </p>
+              ) : (
+                <>
+                  <div className="space-y-3">
+                    <label className="text-sm font-semibold">{t("recipeNew.recipeLanguage")}</label>
+                    <select
+                      value={language}
+                      onChange={(e) =>
+                        setLanguage(e.target.value as RecipeLanguageCode | "auto")
+                      }
+                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <option value="auto">{t("recipeNew.autoDetect")}</option>
+                      {Object.values(RECIPE_LANGUAGES).map((lang) => (
+                        <option key={lang.code} value={lang.code}>
+                          {lang.name} ({lang.nativeName})
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-xs text-muted-foreground">{t("recipeNew.languageHint")}</p>
+                  </div>
+
+                  <div className="space-y-3">
+                    <label className="text-sm font-semibold">{t("recipeNew.recipeInstructions")}</label>
+                    <textarea
+                      placeholder="Paste your recipe in any supported language — English, Deutsch, 日本語, Français, தமிழ், తెలుగు, हिन्दी, മലയാളം, Español, ਪੰਜਾਬੀ..."
+                      value={recipeText}
+                      onChange={(e) => setRecipeText(e.target.value)}
+                      className="w-full rounded-md border border-input px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 min-h-48 font-mono"
+                    />
+                  </div>
+                </>
+              )}
+
+              {inputMethod === "manual" ? (
+                <Button onClick={handleManualEntry} size="lg" className="w-full">
+                  {t("recipeNew.continueManualEntry")}
+                </Button>
+              ) : (
+                <Button
+                  onClick={handleStructure}
+                  disabled={loading || !recipeText.trim()}
+                  size="lg"
+                  className="w-full"
                 >
-                  <option value="auto">{t("recipeNew.autoDetect")}</option>
-                  {Object.values(RECIPE_LANGUAGES).map((lang) => (
-                    <option key={lang.code} value={lang.code}>
-                      {lang.name} ({lang.nativeName})
-                    </option>
-                  ))}
-                </select>
-                <p className="text-xs text-muted-foreground">{t("recipeNew.languageHint")}</p>
-              </div>
-
-              <div className="space-y-3">
-                <label className="text-sm font-semibold">{t("recipeNew.recipeInstructions")}</label>
-                <textarea
-                  placeholder="Paste your recipe in any supported language — English, Deutsch, 日本語, Français, தமிழ், తెలుగు, हिन्दी, മലയാളം, Español, ਪੰਜਾਬੀ..."
-                  value={recipeText}
-                  onChange={(e) => setRecipeText(e.target.value)}
-                  className="w-full rounded-md border border-input px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 min-h-48 font-mono"
-                />
-              </div>
-
-              <Button
-                onClick={handleStructure}
-                disabled={loading || !recipeText.trim()}
-                size="lg"
-                className="w-full"
-              >
-                {loading ? t("recipeNew.structuring") : t("recipeNew.structureWithAi")}
-              </Button>
+                  {loading ? t("recipeNew.structuring") : t("recipeNew.structureWithAi")}
+                </Button>
+              )}
             </CardContent>
           </Card>
         )}
@@ -549,7 +642,9 @@ export default function CreateRecipePage() {
           <Card>
             <CardHeader>
               <CardTitle>{t("recipeNew.reviewTitle")}</CardTitle>
-              <CardDescription>{t("recipeNew.reviewSubtitle")}</CardDescription>
+              <CardDescription>
+                {manualEntry ? t("recipeNew.reviewSubtitleManual") : t("recipeNew.reviewSubtitle")}
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
               <div className="space-y-3">
@@ -655,6 +750,25 @@ export default function CreateRecipePage() {
                     {t("recipeNew.add")}
                   </Button>
                 </div>
+                {SUGGESTED_RECIPE_TAGS.filter((tag) => !tags.includes(tag)).length > 0 && (
+                  <div className="space-y-1.5">
+                    <p className="text-xs text-muted-foreground">
+                      {t("recipeNew.suggestedTagsLabel")}
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {SUGGESTED_RECIPE_TAGS.filter((tag) => !tags.includes(tag)).map((tag) => (
+                        <button
+                          key={tag}
+                          type="button"
+                          onClick={() => addSuggestedTag(tag)}
+                          className="rounded-full border px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                        >
+                          + {tag}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="space-y-3">
@@ -777,7 +891,7 @@ export default function CreateRecipePage() {
                 </div>
               </div>
 
-              <div className="flex gap-3">
+              <div className="flex flex-wrap gap-3">
                 <Button
                   variant="outline"
                   onClick={() => {
@@ -811,10 +925,37 @@ export default function CreateRecipePage() {
                 <Button onClick={() => setStep("details")} className="flex-1">
                   {t("recipeNew.continue")} →
                 </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="text-muted-foreground hover:text-destructive"
+                  onClick={() => setResetDialogOpen(true)}
+                  title={t("recipeNew.resetTitle")}
+                >
+                  <Trash2 className="size-4" />
+                  {t("recipeNew.reset")}
+                </Button>
               </div>
             </CardContent>
           </Card>
         )}
+
+        <Dialog open={resetDialogOpen} onOpenChange={setResetDialogOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{t("recipeNew.resetDialogTitle")}</DialogTitle>
+            </DialogHeader>
+            <p className="text-sm text-muted-foreground">{t("recipeNew.resetDialogBody")}</p>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setResetDialogOpen(false)}>
+                {t("common.cancel")}
+              </Button>
+              <Button variant="destructive" onClick={handleReset}>
+                {t("recipeNew.reset")}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
         {step === "details" && (
           <Card>

@@ -7,6 +7,7 @@ import { DbModule } from './db/db.module';
 import { GroceryModule } from './grocery/grocery.module';
 import { HealthModule } from './health/health.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { SavedModule } from './saved/saved.module';
 import { RecipesModule } from './recipes/recipes.module';
 import { RootModule } from './root/root.module';
 import { SocialModule } from './social/social.module';
@@ -24,6 +25,7 @@ import { UploadModule } from './upload/upload.module';
     GroceryModule,
     UploadModule,
     NotificationsModule,
+    SavedModule,
     HealthModule,
     RootModule,
   ],

@@ -1,41 +1,53 @@
-import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { Alert, View } from "react-native";
 import { ImagePickerField } from "@/components/ImagePickerField";
+import { EditorSection, IngredientEditor, StepEditor, TagEditor } from "@/components/recipe-editor/EditorParts";
+import { RecipeDetailSkeleton } from "@/components/Skeletons";
+import { StatusView } from "@/components/StatusView";
 import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
-import { Chip } from "@/components/ui/Chip";
+import { Icon, type IconName } from "@/components/ui/Icon";
 import { Input } from "@/components/ui/Input";
+import { PressableScale } from "@/components/ui/PressableScale";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { StickyFooter } from "@/components/ui/StickyFooter";
+import { Text } from "@/components/ui/Text";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { cn } from "@/lib/cn";
+import { DIFFICULTY_LABEL } from "@/lib/format";
+import { useColors } from "@/lib/theme-context";
+import { useToast } from "@/lib/toast-context";
+import type { Difficulty, Ingredient, Step, Visibility } from "@/lib/types";
 
-type Ingredient = { name: string; quantity: string };
-type Step = { stepNumber: number; instructionText: string };
-
-const DIFFICULTIES = ["easy", "medium", "hard"] as const;
+const VISIBILITY: { value: Visibility; icon: IconName; title: string; caption: string }[] = [
+  { value: "public", icon: "earth-outline", title: "Public", caption: "Anyone can find and cook it" },
+  { value: "private", icon: "lock-closed-outline", title: "Private", caption: "Only you can see it" },
+];
 
 export default function EditRecipeScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user, loading: authLoading } = useAuth();
+  const colors = useColors();
+  const toast = useToast();
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [difficulty, setDifficulty] = useState<"easy" | "medium" | "hard">("medium");
-  const [visibility, setVisibility] = useState<"public" | "private">("public");
+  const [difficulty, setDifficulty] = useState<Difficulty>("medium");
+  const [visibility, setVisibility] = useState<Visibility>("public");
   const [cookingTime, setCookingTime] = useState("");
-  const [tags, setTags] = useState("");
+  const [tags, setTags] = useState<string[]>([]);
   const [ingredients, setIngredients] = useState<Ingredient[]>([]);
   const [steps, setSteps] = useState<Step[]>([]);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const [newIngredientName, setNewIngredientName] = useState("");
-  const [newIngredientQuantity, setNewIngredientQuantity] = useState("");
-  const [newStepText, setNewStepText] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [titleError, setTitleError] = useState<string | null>(null);
   const [polishingIdx, setPolishingIdx] = useState<number | null>(null);
+  const [language, setLanguage] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     if (authLoading || !id) return;
@@ -47,7 +59,7 @@ export default function EditRecipeScreen() {
       .getRecipe(id)
       .then((recipe) => {
         if (recipe.createdBy !== user.id) {
-          setError("This isn't your recipe to edit.");
+          setLoadError("This isn't your recipe to edit.");
           return;
         }
         setTitle(recipe.title);
@@ -56,208 +68,187 @@ export default function EditRecipeScreen() {
         setDifficulty(recipe.difficulty || "medium");
         setVisibility(recipe.visibility || "public");
         setCookingTime(recipe.cookingTimeMinutes ? String(recipe.cookingTimeMinutes) : "");
-        setTags((recipe.tags || []).join(", "));
-        setIngredients((recipe.ingredients || []).map((i: any) => ({ name: i.name, quantity: i.quantity })));
+        setTags(recipe.tags || []);
+        setLanguage(recipe.language ?? undefined);
+        setIngredients((recipe.ingredients || []).map((i) => ({ name: i.name, quantity: i.quantity })));
         setSteps(
-          (recipe.steps || []).map((s: any, idx: number) => ({
+          (recipe.steps || []).map((s, idx) => ({
             stepNumber: s.stepNumber || idx + 1,
             instructionText: s.instructionText,
           }))
         );
       })
-      .catch(() => setError("Failed to load recipe"))
+      .catch(() => setLoadError("Couldn't load this recipe."))
       .finally(() => setLoading(false));
   }, [id, user, authLoading]);
-
-  function removeIngredient(idx: number) {
-    setIngredients(ingredients.filter((_, i) => i !== idx));
-  }
-
-  function addIngredient() {
-    if (!newIngredientName.trim()) return;
-    setIngredients([...ingredients, { name: newIngredientName.trim(), quantity: newIngredientQuantity.trim() }]);
-    setNewIngredientName("");
-    setNewIngredientQuantity("");
-  }
-
-  function removeStep(idx: number) {
-    setSteps(steps.filter((_, i) => i !== idx).map((s, i) => ({ ...s, stepNumber: i + 1 })));
-  }
-
-  function addStep() {
-    if (!newStepText.trim()) return;
-    setSteps([...steps, { stepNumber: steps.length + 1, instructionText: newStepText.trim() }]);
-    setNewStepText("");
-  }
 
   async function handlePolishStep(idx: number) {
     const target = steps[idx];
     if (!target?.instructionText.trim()) return;
     setPolishingIdx(idx);
     try {
-      const { text } = await api.polishStep(target.instructionText);
+      const { text } = await api.polishStep(target.instructionText, language);
       setSteps((prev) => prev.map((s, i) => (i === idx ? { ...s, instructionText: text } : s)));
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Failed to polish step");
+      toast.fromError(err, "Couldn't polish that step");
     } finally {
       setPolishingIdx(null);
     }
   }
 
   async function handleSave() {
+    if (!title.trim()) {
+      setTitleError("Give your recipe a name.");
+      return;
+    }
     setSaving(true);
-    setError("");
     try {
       await api.updateRecipe(id, {
         title,
         description,
         difficulty,
         cookingTimeMinutes: cookingTime ? Number(cookingTime) : null,
-        tags: tags.split(",").map((t) => t.trim()).filter(Boolean),
+        tags,
         ingredients,
         steps: steps.map((s, idx) => ({ stepNumber: idx + 1, instructionText: s.instructionText })),
         status: "published",
         imageUrl: imageUrl ?? undefined,
         visibility,
       });
+      toast.success("Changes saved");
       router.replace(`/recipes/${id}`);
-    } catch {
-      setError("Failed to save changes");
+    } catch (err) {
+      toast.fromError(err, "Couldn't save your changes");
     } finally {
       setSaving(false);
     }
   }
 
-  if (loading || authLoading) {
-    return (
-      <View className="flex-1 items-center justify-center bg-white dark:bg-neutral-900">
-        <ActivityIndicator size="large" color="#4C9A2A" />
-      </View>
-    );
+  function confirmDelete() {
+    Alert.alert("Delete this recipe?", "It will be removed for everyone, along with its comments and photos. This can't be undone.", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: async () => {
+          setDeleting(true);
+          try {
+            await api.deleteRecipe(id);
+            toast.show("Recipe deleted");
+            // Drop the deleted recipe's screens, then show the owner's list.
+            router.dismissAll();
+            router.push("/my-recipes");
+          } catch (err) {
+            toast.fromError(err, "Couldn't delete the recipe");
+            setDeleting(false);
+          }
+        },
+      },
+    ]);
   }
 
-  if (error && !title) {
+  if (loading || authLoading) return <RecipeDetailSkeleton />;
+
+  if (loadError && !title) {
     return (
-      <ScreenContainer>
-        <Text className="rounded-md bg-red-50 p-3 text-sm text-danger">{error}</Text>
-      </ScreenContainer>
+      <View className="flex-1 bg-background">
+        <StatusView
+          icon="lock-closed-outline"
+          title="Can't edit this recipe"
+          description={loadError}
+          actions={[{ label: "Go back", onPress: () => router.back() }]}
+        />
+      </View>
     );
   }
 
   return (
-    <ScreenContainer>
-      {error ? <Text className="mb-4 rounded-md bg-red-50 p-3 text-sm text-danger">{error}</Text> : null}
+    <View className="flex-1 bg-background">
+      <ScreenContainer>
+        <ImagePickerField label="Cover photo" imageUrl={imageUrl} onChange={setImageUrl} hint="A good photo makes people want to cook it" />
 
-      <ImagePickerField label="Photo" imageUrl={imageUrl} onChange={setImageUrl} />
-
-      <View className="mt-4 gap-4">
-        <Input label="Title" value={title} onChangeText={setTitle} />
-        <Input label="Description" value={description} onChangeText={setDescription} multiline />
-      </View>
-
-      <Text className="mt-4 text-sm font-medium text-neutral-700 dark:text-neutral-300">Difficulty</Text>
-      <View className="mt-2 flex-row gap-2">
-        {DIFFICULTIES.map((d) => (
-          <Chip key={d} label={d} active={difficulty === d} onPress={() => setDifficulty(d)} className="flex-1" />
-        ))}
-      </View>
-
-      <View className="mt-4">
-        <Input
-          label="Cooking time (minutes)"
-          value={cookingTime}
-          onChangeText={setCookingTime}
-          keyboardType="numeric"
-        />
-      </View>
-
-      <View className="mt-4">
-        <Input label="Tags (comma separated)" value={tags} onChangeText={setTags} />
-      </View>
-
-      <Text className="mt-4 text-sm font-medium text-neutral-700 dark:text-neutral-300">Visibility</Text>
-      <View className="mt-2 flex-row gap-3">
-        <Pressable
-          onPress={() => setVisibility("public")}
-          className={`flex-1 rounded-lg border p-3 ${visibility === "public" ? "border-primary bg-primary-50 dark:bg-primary-900" : "border-neutral-300 dark:border-neutral-700"}`}
-        >
-          <Text className="font-semibold text-neutral-900 dark:text-neutral-50">🌍 Public</Text>
-          <Text className="text-xs text-neutral-500 dark:text-neutral-400">Anyone can view this recipe</Text>
-        </Pressable>
-        <Pressable
-          onPress={() => setVisibility("private")}
-          className={`flex-1 rounded-lg border p-3 ${visibility === "private" ? "border-primary bg-primary-50 dark:bg-primary-900" : "border-neutral-300 dark:border-neutral-700"}`}
-        >
-          <Text className="font-semibold text-neutral-900 dark:text-neutral-50">🔒 Private</Text>
-          <Text className="text-xs text-neutral-500 dark:text-neutral-400">Only you can view this recipe</Text>
-        </Pressable>
-      </View>
-
-      <Text className="mt-6 text-lg font-semibold text-neutral-900 dark:text-neutral-50">Ingredients</Text>
-      {ingredients.map((ing, idx) => (
-        <View key={idx} className="mt-2 flex-row items-center gap-2">
+        <EditorSection icon="document-text-outline" title="The basics" className="mt-5">
           <Input
-            value={ing.quantity}
-            onChangeText={(v) => setIngredients((prev) => prev.map((p, i) => (i === idx ? { ...p, quantity: v } : p)))}
-            placeholder="Qty"
-            className="w-20"
+            label="Title"
+            value={title}
+            onChangeText={(v) => {
+              if (titleError) setTitleError(null);
+              setTitle(v);
+            }}
+            error={titleError}
+          />
+          <Input className="mt-4" label="Description" value={description} onChangeText={setDescription} multiline />
+        </EditorSection>
+
+        <EditorSection icon="options-outline" title="Details" className="mt-4">
+          <Text variant="label" tone="soft" className="mb-2">
+            Difficulty
+          </Text>
+          <SegmentedControl<Difficulty>
+            value={difficulty}
+            onChange={setDifficulty}
+            segments={(["easy", "medium", "hard"] as const).map((d) => ({ value: d, label: DIFFICULTY_LABEL[d] }))}
           />
           <Input
-            value={ing.name}
-            onChangeText={(v) => setIngredients((prev) => prev.map((p, i) => (i === idx ? { ...p, name: v } : p)))}
-            placeholder="Ingredient"
-            className="flex-1"
+            className="mt-4"
+            label="Total time (minutes)"
+            icon="time-outline"
+            value={cookingTime}
+            onChangeText={(v) => setCookingTime(v.replace(/\D/g, ""))}
+            keyboardType="number-pad"
           />
-          <Pressable onPress={() => removeIngredient(idx)} hitSlop={8}>
-            <MaterialCommunityIcons name="close" size={18} color="#a3a3a3" />
-          </Pressable>
-        </View>
-      ))}
-      <View className="mt-2 flex-row items-center gap-2">
-        <Input value={newIngredientQuantity} onChangeText={setNewIngredientQuantity} placeholder="Qty" className="w-20" />
-        <Input value={newIngredientName} onChangeText={setNewIngredientName} placeholder="Add ingredient" className="flex-1" />
-        <Button variant="outline" size="sm" fullWidth={false} onPress={addIngredient}>
-          Add
-        </Button>
-      </View>
+          <Text variant="label" tone="soft" className="mb-2 mt-4">
+            Tags
+          </Text>
+          <TagEditor tags={tags} onChange={setTags} />
+        </EditorSection>
 
-      <Text className="mt-6 text-lg font-semibold text-neutral-900 dark:text-neutral-50">Steps</Text>
-      {steps.map((step, idx) => (
-        <Card key={idx} className="mt-2 flex-row items-start gap-2 bg-neutral-50 dark:bg-neutral-900">
-          <Text className="mt-2 font-semibold text-neutral-900 dark:text-neutral-50">{idx + 1}.</Text>
-          <Input
-            value={step.instructionText}
-            onChangeText={(v) =>
-              setSteps((prev) => prev.map((p, i) => (i === idx ? { ...p, instructionText: v } : p)))
-            }
-            multiline
-            className="flex-1"
-          />
-          <View className="gap-3 pt-2">
-            <Pressable onPress={() => handlePolishStep(idx)} disabled={polishingIdx === idx} hitSlop={8}>
-              <MaterialCommunityIcons name="creation" size={18} color={polishingIdx === idx ? "#d4d4d4" : "#4C9A2A"} />
-            </Pressable>
-            <Pressable onPress={() => removeStep(idx)} hitSlop={8}>
-              <MaterialCommunityIcons name="close" size={18} color="#a3a3a3" />
-            </Pressable>
+        <EditorSection icon="eye-outline" title="Who can see it" className="mt-4">
+          <View className="flex-row gap-3" accessibilityRole="radiogroup">
+            {VISIBILITY.map((v) => {
+              const active = visibility === v.value;
+              return (
+                <PressableScale
+                  key={v.value}
+                  onPress={() => setVisibility(v.value)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: active }}
+                  className={cn("flex-1 rounded-2xl border-2 p-3.5", active ? "border-primary bg-primary-soft" : "border-line")}
+                >
+                  <Icon name={v.icon} size={20} color={active ? colors.primary : colors.inkSoft} />
+                  <Text variant="label" className="mt-2">
+                    {v.title}
+                  </Text>
+                  <Text variant="caption" tone="muted" className="mt-0.5">
+                    {v.caption}
+                  </Text>
+                </PressableScale>
+              );
+            })}
           </View>
-        </Card>
-      ))}
-      <View className="mt-2 flex-row items-start gap-2">
-        <Input value={newStepText} onChangeText={setNewStepText} placeholder="Add step" multiline className="flex-1" />
-        <Button variant="outline" size="sm" fullWidth={false} onPress={addStep}>
-          Add
-        </Button>
-      </View>
+        </EditorSection>
 
-      <View className="mt-6 flex-row gap-3 border-t border-neutral-200 dark:border-neutral-800 pt-4">
-        <Button className="flex-1" variant="outline" onPress={() => router.back()}>
+        <EditorSection icon="basket-outline" title="Ingredients" subtitle={`${ingredients.length} items`} className="mt-4">
+          <IngredientEditor ingredients={ingredients} onChange={setIngredients} />
+        </EditorSection>
+
+        <EditorSection icon="list-outline" title="Method" subtitle={`${steps.length} steps`} className="mt-4">
+          <StepEditor steps={steps} onChange={setSteps} onPolish={handlePolishStep} polishingIndex={polishingIdx} />
+        </EditorSection>
+
+        <Button variant="danger" icon="trash-outline" className="mt-8 self-center" onPress={confirmDelete} loading={deleting}>
+          Delete recipe
+        </Button>
+      </ScreenContainer>
+
+      <StickyFooter>
+        <Button variant="outline" size="lg" onPress={() => router.back()} disabled={saving}>
           Cancel
         </Button>
-        <Button className="flex-1" onPress={handleSave} loading={saving}>
-          {saving ? "Saving..." : "Save Changes"}
+        <Button size="lg" className="flex-1" fullWidth icon="checkmark" onPress={handleSave} loading={saving}>
+          Save changes
         </Button>
-      </View>
-    </ScreenContainer>
+      </StickyFooter>
+    </View>
   );
 }

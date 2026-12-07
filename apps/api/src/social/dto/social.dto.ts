@@ -1,10 +1,12 @@
 import {
   IsIn,
   IsInt,
+  IsNotEmpty,
   IsOptional,
   IsString,
   IsUUID,
   Max,
+  MaxLength,
   Min,
 } from 'class-validator';
 
@@ -33,6 +35,13 @@ export class CommentDto {
   @IsOptional()
   @IsUUID()
   parentCommentId?: string;
+}
+
+export class UpdateCommentDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(2000)
+  content!: string;
 }
 
 export class ReactDto {

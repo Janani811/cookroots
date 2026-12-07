@@ -6,17 +6,19 @@ import {
   Param,
   Patch,
   Post,
+  Req,
   Res,
   UseGuards,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { CurrentUser } from '../common/current-user.decorator';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import {
   AUTH_COOKIE_MAX_AGE_MS,
   AUTH_COOKIE_NAME,
+  extractToken,
 } from './auth.constants';
 import {
   ForgotPasswordDto,
@@ -25,6 +27,7 @@ import {
   SignupDto,
   UpdateProfileDto,
   UserIdParamDto,
+  VerifyEmailDto,
 } from './dto/auth.dto';
 
 @Controller('auth')
@@ -66,7 +69,12 @@ export class AuthController {
   }
 
   @Post('logout')
-  logout(@Res({ passthrough: true }) res: Response) {
+  async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    // End this device's session server-side, so the token stops working even
+    // if a copy of it still exists somewhere (cookie or mobile Bearer token).
+    const token = extractToken(req);
+    if (token) await this.authService.revokeToken(token);
+
     res.clearCookie(AUTH_COOKIE_NAME, {
       path: '/',
       domain: this.config.get<string>('COOKIE_DOMAIN'),
@@ -84,15 +92,30 @@ export class AuthController {
     return this.authService.resetPassword(dto.token, dto.password);
   }
 
+  /** Public: the link in the email may be opened on a logged-out device. */
+  @Post('verify-email')
+  verifyEmail(@Body() dto: VerifyEmailDto) {
+    return this.authService.verifyEmail(dto.token);
+  }
+
+  @Post('resend-verification')
+  @UseGuards(JwtAuthGuard)
+  resendVerification(@CurrentUser() userId: string) {
+    return this.authService.resendVerification(userId);
+  }
+
   @Get('me')
   @UseGuards(JwtAuthGuard)
   getMe(@CurrentUser() userId: string) {
     return this.authService.getProfile(userId);
   }
 
+  // Public profile route — no guard, so it must never return `email`.
+  // (It used to call the same getProfile() as /auth/me, which does include
+  // email — that leaked any user's email to anyone who knew their id.)
   @Get('users/:userId')
-  getProfile(@Param() params: UserIdParamDto) {
-    return this.authService.getProfile(params.userId);
+  getPublicProfile(@Param() params: UserIdParamDto) {
+    return this.authService.getPublicProfile(params.userId);
   }
 
   @Patch('users/:userId')

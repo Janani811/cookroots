@@ -1,13 +1,17 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
 import { SiteHeader } from "@/components/site-header";
 import { RecipeCard } from "@/components/recipe-card";
+import { RecipeCardSkeleton, RecipeGridSkeleton } from "@/components/skeletons";
 import { useTranslation } from "@/lib/i18n/i18n-provider";
+
+const PAGE_SIZE = 24;
+const GRID = "grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4";
 
 export default function RecipesPage() {
   const { t } = useTranslation();
@@ -15,29 +19,51 @@ export default function RecipesPage() {
   const [search, setSearch] = useState("");
   const [difficulty, setDifficulty] = useState<string>("");
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string>("");
+  // Bumped whenever filters change, so a slow response for old filters is ignored.
+  const requestId = useRef(0);
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      loadRecipes();
+      loadPage(1);
     }, 500);
 
     return () => clearTimeout(timer);
   }, [search, difficulty]);
 
-  async function loadRecipes() {
+  async function loadPage(nextPage: number) {
+    const id = nextPage === 1 ? ++requestId.current : requestId.current;
+    if (nextPage === 1) setLoading(true);
+    else setLoadingMore(true);
+
     try {
-      setLoading(true);
       const data = await api.getRecipes({
         search: search || undefined,
         difficulty: difficulty || undefined,
+        page: nextPage,
+        limit: PAGE_SIZE,
       });
-      setRecipes(Array.isArray(data) ? data : []);
+      if (id !== requestId.current) return;
+      const rows = Array.isArray(data) ? data : [];
+      setRecipes((prev) => {
+        if (nextPage === 1) return rows;
+        const seen = new Set(prev.map((r) => r.id));
+        return [...prev, ...rows.filter((r) => !seen.has(r.id))];
+      });
+      setPage(nextPage);
+      setHasMore(rows.length === PAGE_SIZE);
       setError("");
     } catch (err) {
+      if (id !== requestId.current) return;
       setError(err instanceof Error ? err.message : t("recipesList.failedToLoad"));
     } finally {
-      setLoading(false);
+      if (id === requestId.current) {
+        setLoading(false);
+        setLoadingMore(false);
+      }
     }
   }
 
@@ -78,9 +104,7 @@ export default function RecipesPage() {
         )}
 
         {loading ? (
-          <div className="text-center text-muted-foreground">
-            {t("recipesList.loadingRecipes")}
-          </div>
+          <RecipeGridSkeleton className={GRID} />
         ) : recipes.length === 0 ? (
           <div className="text-center py-12">
             <p className="text-muted-foreground mb-4">{t("recipesList.noRecipesFound")}</p>
@@ -89,11 +113,32 @@ export default function RecipesPage() {
             </Link>
           </div>
         ) : (
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {recipes.map((recipe) => (
-              <RecipeCard key={recipe.id} recipe={recipe} />
-            ))}
-          </div>
+          <>
+            <div className={GRID}>
+              {recipes.map((recipe) => (
+                <RecipeCard key={recipe.id} recipe={recipe} />
+              ))}
+              {loadingMore &&
+                Array.from({ length: 4 }, (_, i) => <RecipeCardSkeleton key={`more-${i}`} />)}
+            </div>
+
+            <div className="mt-10 flex flex-col items-center gap-2">
+              {hasMore ? (
+                <Button
+                  variant="outline"
+                  size="lg"
+                  onClick={() => loadPage(page + 1)}
+                  disabled={loadingMore}
+                >
+                  {loadingMore ? t("recipesList.loadingMore") : t("recipesList.loadMore")}
+                </Button>
+              ) : (
+                recipes.length > PAGE_SIZE && (
+                  <p className="text-sm text-muted-foreground">{t("recipesList.allLoaded")}</p>
+                )
+              )}
+            </div>
+          </>
         )}
       </main>
     </div>

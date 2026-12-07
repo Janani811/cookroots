@@ -56,11 +56,31 @@ export function NotificationBell() {
       .catch(() => {});
   }, [user]);
 
+  // Poll only while the tab is visible; catch up immediately when it returns.
   useEffect(() => {
     if (!user) return;
-    refreshUnreadCount();
-    const interval = setInterval(refreshUnreadCount, POLL_INTERVAL_MS);
-    return () => clearInterval(interval);
+    let interval: ReturnType<typeof setInterval> | undefined;
+
+    function start() {
+      if (interval) return;
+      refreshUnreadCount();
+      interval = setInterval(refreshUnreadCount, POLL_INTERVAL_MS);
+    }
+    function stop() {
+      clearInterval(interval);
+      interval = undefined;
+    }
+    function onVisibilityChange() {
+      if (document.hidden) stop();
+      else start();
+    }
+
+    if (!document.hidden) start();
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      stop();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }, [user, refreshUnreadCount]);
 
   useEffect(() => {

@@ -1,7 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { Bookmark, X } from "lucide-react";
+import { useSaved } from "@/lib/saved";
+import { VerifyEmailBanner } from "@/components/verify-email-banner";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
@@ -30,6 +33,9 @@ export function SiteHeader() {
     (pathname === "/recipes" || pathname.startsWith("/recipes/"));
   const isDashboard = pathname === "/dashboard";
   const isGrocery = pathname.startsWith("/grocery");
+  const isSaved = pathname.startsWith("/saved");
+  const { targetCollection, setTargetCollection } = useSaved();
+  const router = useRouter();
 
   return (
     <header className="border-b sticky top-0 bg-background/95 backdrop-blur z-10">
@@ -53,6 +59,11 @@ export function SiteHeader() {
           {!loading && user && (
             <Link href="/dashboard" className={navLinkClass(isDashboard)}>
               {t("header.dashboard")}
+            </Link>
+          )}
+          {!loading && user && (
+            <Link href="/saved" className={navLinkClass(isSaved)}>
+              {t("header.saved")}
             </Link>
           )}
           {!loading && user && (
@@ -88,6 +99,32 @@ export function SiteHeader() {
           )}
         </nav>
       </div>
+      <VerifyEmailBanner />
+      {targetCollection && !isSaved && (
+        <div className="border-t bg-primary/10">
+          <div className="mx-auto flex max-w-7xl items-center gap-3 px-6 py-2 text-sm lg:px-12">
+            <Bookmark className="size-4 shrink-0 fill-primary text-primary" />
+            <p className="min-w-0 flex-1 truncate">
+              {t("saved.addingToBanner", { name: targetCollection.name })}
+            </p>
+            <button
+              type="button"
+              onClick={() => router.push("/saved")}
+              className={cn(buttonVariants({ size: "sm" }))}
+            >
+              {t("saved.done")}
+            </button>
+            <button
+              type="button"
+              onClick={() => setTargetCollection(null)}
+              aria-label={t("common.cancel")}
+              className="rounded-md p-1 text-muted-foreground hover:bg-background/60 hover:text-foreground"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
+        </div>
+      )}
     </header>
   );
 }

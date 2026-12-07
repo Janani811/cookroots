@@ -18,7 +18,7 @@ import {
   users,
   type Database,
 } from '@repo/db';
-import { count, desc, inArray } from 'drizzle-orm';
+import { count, desc, inArray, sql } from 'drizzle-orm';
 import { DATABASE } from '../db/database.constants';
 import { NotificationsService } from '../notifications/notifications.service';
 import type { ReactionTargetType } from './dto/social.dto';
@@ -74,6 +74,12 @@ export class SocialService {
   }
 
   async getComments(recipeId: string, viewerUserId?: string) {
+    // Hard cap so a recipe that attracts an unusually large (or spammed)
+    // comment volume can't turn this into an unbounded query. Ordered
+    // newest-first, so a reply whose parent falls outside this window would
+    // render as orphaned in the client's thread grouping — an acceptable
+    // trade-off for a bound today; a real paginated/threaded comments API
+    // is the proper long-term fix.
     const rows = await this.db
       .select({
         id: recipeComments.id,
@@ -81,6 +87,7 @@ export class SocialService {
         parentCommentId: recipeComments.parentCommentId,
         content: recipeComments.content,
         createdAt: recipeComments.createdAt,
+        updatedAt: recipeComments.updatedAt,
         userId: recipeComments.userId,
         userName: users.name,
         userProfileImage: users.profileImage,
@@ -88,7 +95,8 @@ export class SocialService {
       .from(recipeComments)
       .innerJoin(users, eq(recipeComments.userId, users.id))
       .where(eq(recipeComments.recipeId, recipeId))
-      .orderBy(desc(recipeComments.createdAt));
+      .orderBy(desc(recipeComments.createdAt))
+      .limit(500);
 
     const commentIds = rows.map((r) => r.id);
     const [likeCounts, viewerLikedIds, reactionSummaries] = await Promise.all([
@@ -106,6 +114,7 @@ export class SocialService {
       text: row.content,
       content: row.content,
       createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
       user: {
         id: row.userId,
         name: row.userName,
@@ -194,6 +203,65 @@ export class SocialService {
       likedByViewer: false,
       reactions: [],
     };
+  }
+
+  private async getCommentForRecipe(recipeId: string, commentId: string) {
+    const [comment] = await this.db
+      .select({ id: recipeComments.id, userId: recipeComments.userId })
+      .from(recipeComments)
+      .where(
+        and(
+          eq(recipeComments.id, commentId),
+          eq(recipeComments.recipeId, recipeId),
+        ),
+      )
+      .limit(1);
+    if (!comment) throw new NotFoundException('Comment not found');
+    return comment;
+  }
+
+  /** Only the comment's author can edit it. */
+  async updateComment(
+    recipeId: string,
+    commentId: string,
+    userId: string,
+    content: string,
+  ) {
+    const comment = await this.getCommentForRecipe(recipeId, commentId);
+    if (comment.userId !== userId) {
+      throw new ForbiddenException('You can only edit your own comments');
+    }
+
+    const [updated] = await this.db
+      .update(recipeComments)
+      .set({ content: content.trim(), updatedAt: new Date() })
+      .where(eq(recipeComments.id, commentId))
+      .returning({
+        id: recipeComments.id,
+        content: recipeComments.content,
+        updatedAt: recipeComments.updatedAt,
+      });
+
+    return { ...updated, text: updated.content };
+  }
+
+  /**
+   * The comment's author or the recipe's owner (moderating their own recipe)
+   * can delete it. Replies are removed with it via the FK cascade.
+   */
+  async deleteComment(recipeId: string, commentId: string, userId: string) {
+    const comment = await this.getCommentForRecipe(recipeId, commentId);
+    if (comment.userId !== userId) {
+      const ownerId = await this.getRecipeOwner(recipeId);
+      if (ownerId !== userId) {
+        throw new ForbiddenException('You can only delete your own comments');
+      }
+    }
+
+    await this.db
+      .delete(recipeComments)
+      .where(eq(recipeComments.id, commentId));
+    return { success: true };
   }
 
   async likeComment(commentId: string, userId: string) {
@@ -348,30 +416,104 @@ export class SocialService {
 
   async rate(recipeId: string, userId: string, rating: number) {
     const ownerId = await this.getRecipeOwner(recipeId);
+    if (!ownerId) throw new NotFoundException('Recipe not found');
     if (ownerId === userId) {
       throw new ForbiddenException('You cannot rate your own recipe');
     }
 
-    const result = await this.db
+    await this.db
       .insert(recipeRatings)
       .values({ recipeId, userId, rating })
       .onConflictDoUpdate({
         target: [recipeRatings.recipeId, recipeRatings.userId],
         set: { rating },
-      })
-      .returning();
-
-    if (ownerId) {
-      await this.notificationsService.create({
-        userId: ownerId,
-        actorId: userId,
-        type: 'rating',
-        recipeId,
-        data: String(rating),
       });
+
+    await this.notificationsService.create({
+      userId: ownerId,
+      actorId: userId,
+      type: 'rating',
+      recipeId,
+      data: String(rating),
+    });
+
+    // Fresh totals so clients can update the displayed average immediately.
+    const [stats] = await this.db
+      .select({
+        average: sql<string>`avg(${recipeRatings.rating})`,
+        ratingsCount: count(),
+      })
+      .from(recipeRatings)
+      .where(eq(recipeRatings.recipeId, recipeId));
+
+    return {
+      rating,
+      averageRating: Math.round(Number(stats?.average ?? 0) * 10) / 10,
+      ratingsCount: stats?.ratingsCount ?? 0,
+    };
+  }
+
+  /**
+   * Public "who tried it" gallery for a recipe, newest first. Private recipes
+   * only expose their tried posts to the recipe owner, matching recipe access.
+   */
+  async getTriedPosts(recipeId: string, viewerUserId?: string) {
+    const [recipe] = await this.db
+      .select({ createdBy: recipes.createdBy, visibility: recipes.visibility })
+      .from(recipes)
+      .where(eq(recipes.id, recipeId))
+      .limit(1);
+    if (
+      !recipe ||
+      (recipe.visibility === 'private' && recipe.createdBy !== viewerUserId)
+    ) {
+      throw new NotFoundException('Recipe not found');
     }
 
-    return result;
+    const rows = await this.db
+      .select({
+        id: triedPosts.id,
+        imageUrl: triedPosts.imageUrl,
+        comment: triedPosts.comment,
+        rating: triedPosts.rating,
+        createdAt: triedPosts.createdAt,
+        userId: triedPosts.userId,
+        userName: users.name,
+        userProfileImage: users.profileImage,
+      })
+      .from(triedPosts)
+      .innerJoin(users, eq(triedPosts.userId, users.id))
+      .where(eq(triedPosts.recipeId, recipeId))
+      .orderBy(desc(triedPosts.createdAt))
+      .limit(100);
+
+    return rows.map((row) => ({
+      id: row.id,
+      imageUrl: row.imageUrl,
+      comment: row.comment,
+      rating: row.rating,
+      createdAt: row.createdAt,
+      user: {
+        id: row.userId,
+        name: row.userName,
+        profileImage: row.userProfileImage,
+      },
+    }));
+  }
+
+  async deleteTriedPost(recipeId: string, postId: string, userId: string) {
+    const [post] = await this.db
+      .select({ userId: triedPosts.userId })
+      .from(triedPosts)
+      .where(and(eq(triedPosts.id, postId), eq(triedPosts.recipeId, recipeId)))
+      .limit(1);
+    if (!post) throw new NotFoundException('Tried post not found');
+    if (post.userId !== userId) {
+      throw new ForbiddenException('You can only delete your own posts');
+    }
+
+    await this.db.delete(triedPosts).where(eq(triedPosts.id, postId));
+    return { success: true };
   }
 
   async triedPost(
@@ -381,6 +523,29 @@ export class SocialService {
     comment?: string,
     rating?: number,
   ) {
+    // One tried post per user per recipe: posting again edits the existing
+    // post (fields left out are cleared) instead of creating a duplicate.
+    const [existing] = await this.db
+      .select({ id: triedPosts.id })
+      .from(triedPosts)
+      .where(
+        and(eq(triedPosts.recipeId, recipeId), eq(triedPosts.userId, userId)),
+      )
+      .orderBy(desc(triedPosts.createdAt))
+      .limit(1);
+
+    if (existing) {
+      return this.db
+        .update(triedPosts)
+        .set({
+          imageUrl: imageUrl ?? null,
+          comment: comment ?? null,
+          rating: rating ?? null,
+        })
+        .where(eq(triedPosts.id, existing.id))
+        .returning();
+    }
+
     const result = await this.db
       .insert(triedPosts)
       .values({ recipeId, userId, imageUrl, comment, rating })

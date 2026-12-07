@@ -21,7 +21,9 @@ import {
 
 const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
 
+// Every AI route spends Gemini quota, so all of them require a logged-in user.
 @Controller('ai')
+@UseGuards(JwtAuthGuard)
 export class AiController {
   constructor(private readonly aiService: AiService) {}
 
@@ -32,7 +34,12 @@ export class AiController {
 
   @Post('improve')
   improve(@Body() dto: ImproveRecipeDto) {
-    const recipe = JSON.parse(dto.recipeJson) as StructuredRecipe;
+    let recipe: StructuredRecipe;
+    try {
+      recipe = JSON.parse(dto.recipeJson) as StructuredRecipe;
+    } catch {
+      throw new BadRequestException('recipeJson must be valid JSON');
+    }
     return this.aiService.improveRecipe(recipe, dto.language);
   }
 
@@ -62,7 +69,6 @@ export class AiController {
   }
 
   @Post('transcribe')
-  @UseGuards(JwtAuthGuard)
   @UseInterceptors(
     FileInterceptor('audio', { limits: { fileSize: MAX_AUDIO_BYTES } }),
   )

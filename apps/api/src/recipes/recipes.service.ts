@@ -16,20 +16,46 @@ import {
   recipeComments,
   recipeLikes,
   recipeNutrition,
+  recipeRatings,
+  recipeSummaries,
   recipeTranslations,
   recipes,
   sql,
   steps,
+  triedPosts,
   users,
   type Database,
 } from '@repo/db';
-import { count } from 'drizzle-orm';
+import { count, desc, inArray, type SQL } from 'drizzle-orm';
 import type { HealthBadge, StructuredRecipe } from '@repo/types';
 import { DATABASE } from '../db/database.constants';
 import { AiService } from '../ai/ai.service';
 import type { CreateRecipeDto, UpdateRecipeDto } from './dto/recipes.dto';
 
 type RecipeRow = typeof recipes.$inferSelect;
+
+/** Split a search box value into up to 5 distinct words. */
+function searchTerms(input?: string): string[] {
+  if (!input) return [];
+  const words = input.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return [...new Set(words)].slice(0, 5);
+}
+
+/** Make user input literal inside ILIKE (so "50%" doesn't act as a wildcard). */
+function escapeLike(term: string): string {
+  return term.replace(/[\\%_]/g, (c) => `\\${c}`);
+}
+
+function groupBy<T, K>(items: T[], key: (item: T) => K): Map<K, T[]> {
+  const map = new Map<K, T[]>();
+  for (const item of items) {
+    const k = key(item);
+    const list = map.get(k);
+    if (list) list.push(item);
+    else map.set(k, [item]);
+  }
+  return map;
+}
 type IngredientRow = typeof ingredients.$inferSelect;
 
 const MEAT_EGG_KEYWORDS = [
@@ -155,6 +181,10 @@ export class RecipesService {
       tag?: string;
       difficulty?: string;
       createdBy?: string;
+      badge?: string;
+      maxMinutes?: number;
+      page?: number;
+      limit?: number;
     },
     viewerUserId?: string,
   ) {
@@ -171,13 +201,26 @@ export class RecipesService {
       conditions.push(eq(recipes.visibility, 'public'));
     }
 
-    const searchTerm = filters?.q || filters?.search;
-    if (searchTerm) {
+    // Every word must match somewhere: title, description, a tag, or an
+    // ingredient. Trigram (pg_trgm) indexes keep these ILIKEs fast, and work
+    // for any script (Tamil, Hindi, ...) and partial words ("panee").
+    const terms = searchTerms(filters?.q || filters?.search);
+    const relevance: SQL[] = [];
+    for (const term of terms) {
+      const pattern = `%${escapeLike(term)}%`;
+      const inTags = sql`exists (select 1 from unnest(${recipes.tags}) as t(tag) where t.tag ilike ${pattern})`;
+      const inIngredients = sql`exists (select 1 from ${ingredients} where ${ingredients.recipeId} = ${recipes.id} and (${ingredients.name} ilike ${pattern} or ${ingredients.normalizedName} ilike ${pattern}))`;
       conditions.push(
         or(
-          ilike(recipes.title, `%${searchTerm}%`),
-          ilike(recipes.description, `%${searchTerm}%`),
+          ilike(recipes.title, pattern),
+          ilike(recipes.description, pattern),
+          inTags,
+          inIngredients,
         ),
+      );
+      // Rank title hits above tag/ingredient hits above description-only hits.
+      relevance.push(
+        sql`(case when ${recipes.title} ilike ${pattern} then 3 when ${inTags} or ${inIngredients} then 2 else 1 end)`,
       );
     }
 
@@ -194,13 +237,92 @@ export class RecipesService {
       conditions.push(sql`${filters.tag} = ANY(${recipes.tags})`);
     }
 
+    if (filters?.badge) {
+      conditions.push(
+        sql`exists (select 1 from ${recipeBadges} where ${recipeBadges.recipeId} = ${recipes.id} and ${recipeBadges.badge} = ${filters.badge})`,
+      );
+    }
+
+    if (filters?.maxMinutes) {
+      conditions.push(
+        sql`${recipes.cookingTimeMinutes} is not null and ${recipes.cookingTimeMinutes} > 0 and ${recipes.cookingTimeMinutes} <= ${filters.maxMinutes}`,
+      );
+    }
+
+    // Bounded default so this can never turn into an unbounded full-table
+    // scan. Browse screens page through with `page`/`limit` ("Load more").
+    const limit = Math.min(Math.max(filters?.limit ?? 60, 1), 200);
+    const page = Math.max(filters?.page ?? 1, 1);
+    const offset = (page - 1) * limit;
+
     const rows = await this.db
       .select()
       .from(recipes)
       .where(and(...conditions))
-      .orderBy(sql`${recipes.createdAt} desc`);
+      // When searching, best matches first. `id` breaks ties so rows with
+      // equal createdAt can't repeat or be skipped across pages.
+      .orderBy(
+        ...(relevance.length
+          ? [sql`(${sql.join(relevance, sql` + `)}) desc`]
+          : []),
+        sql`${recipes.createdAt} desc`,
+        sql`${recipes.id} desc`,
+      )
+      .limit(limit)
+      .offset(offset);
 
-    return Promise.all(rows.map((row) => this.attachCounts(row)));
+    return this.toCards(rows);
+  }
+
+  /**
+   * Tag usage across every published, public recipe (GET /recipes/tags), most
+   * used first. Powers the craving/cuisine categories with exact counts instead
+   * of counts sampled from one page of recipes. Tags are grouped exactly as
+   * stored, matching the exact-match `tag` filter on GET /recipes. Each tag
+   * carries the photo of its newest recipe that has one, as an optional cover.
+   */
+  async tagStats(limit = 60) {
+    const capped = Math.min(Math.max(Math.trunc(limit) || 60, 1), 200);
+    const result = await this.db.execute<{
+      tag: string;
+      count: number;
+      cover_id: string | null;
+      cover_title: string | null;
+      cover_image_url: string | null;
+    }>(sql`
+      select t.tag,
+             count(*)::int as count,
+             (array_agg(${recipes.id} order by ${recipes.createdAt} desc) filter (where img.url is not null))[1] as cover_id,
+             (array_agg(${recipes.title} order by ${recipes.createdAt} desc) filter (where img.url is not null))[1] as cover_title,
+             (array_agg(img.url order by ${recipes.createdAt} desc) filter (where img.url is not null))[1] as cover_image_url
+      from ${recipes}
+      cross join lateral unnest(${recipes.tags}) as t(tag)
+      left join lateral (
+        select ${media.url} as url
+        from ${media}
+        where ${media.recipeId} = ${recipes.id} and ${media.type} = 'image'
+        order by ${media.createdAt} desc
+        limit 1
+      ) img on true
+      where ${recipes.status} = 'published'
+        and ${recipes.visibility} = 'public'
+        and btrim(t.tag) <> ''
+      group by t.tag
+      order by count desc, t.tag asc
+      limit ${capped}
+    `);
+    return result.rows.map((r) => ({
+      tag: r.tag,
+      count: Number(r.count),
+      cover:
+        r.cover_id && r.cover_image_url
+          ? {
+              id: r.cover_id,
+              title: r.cover_title ?? '',
+              imageUrl: r.cover_image_url,
+            }
+          : null,
+    }));
   }
 
   async findById(id: string, viewerUserId?: string) {
@@ -246,6 +368,11 @@ export class RecipesService {
       .from(recipeComments)
       .where(eq(recipeComments.recipeId, id));
 
+    const [triedResult] = await this.db
+      .select({ count: count() })
+      .from(triedPosts)
+      .where(eq(triedPosts.recipeId, id));
+
     let likedByViewer = false;
     if (viewerUserId) {
       const [like] = await this.db
@@ -261,6 +388,22 @@ export class RecipesService {
       likedByViewer = !!like;
     }
 
+    const [ratingStats] = await this.getRatingStats([id]);
+    let viewerRating: number | null = null;
+    if (viewerUserId) {
+      const [mine] = await this.db
+        .select({ rating: recipeRatings.rating })
+        .from(recipeRatings)
+        .where(
+          and(
+            eq(recipeRatings.recipeId, id),
+            eq(recipeRatings.userId, viewerUserId),
+          ),
+        )
+        .limit(1);
+      viewerRating = mine?.rating ?? null;
+    }
+
     const { nutrition, badges } = await this.getHealthInfo(id);
     const imageUrl = await this.getImageUrl(id);
 
@@ -271,6 +414,10 @@ export class RecipesService {
       author: author ?? null,
       likesCount: likesResult?.count ?? 0,
       commentsCount: commentsResult?.count ?? 0,
+      triedCount: triedResult?.count ?? 0,
+      averageRating: ratingStats?.averageRating ?? null,
+      ratingsCount: ratingStats?.ratingsCount ?? 0,
+      viewerRating,
       likedByViewer,
       nutrition,
       badges,
@@ -331,6 +478,85 @@ export class RecipesService {
       .onConflictDoNothing();
 
     return translated;
+  }
+
+  async summarize(id: string, viewerUserId?: string) {
+    const recipe = await this.findById(id, viewerUserId);
+
+    try {
+      const [cached] = await this.db
+        .select()
+        .from(recipeSummaries)
+        .where(eq(recipeSummaries.recipeId, id))
+        .limit(1);
+
+      if (cached) {
+        return {
+          overview: cached.overview,
+          keyIngredients: cached.keyIngredients,
+          quickTips: cached.quickTips,
+          source: 'cached' as const,
+        };
+      }
+    } catch {
+      // Cache table may not exist yet before migration:push; fall through to live summary.
+    }
+
+    try {
+      const summary = await this.aiService.summarizeRecipe({
+        title: recipe.title,
+        description: recipe.description ?? undefined,
+        ingredients: recipe.ingredients,
+        steps: recipe.steps,
+        cookingTimeMinutes: recipe.cookingTimeMinutes,
+        difficulty: recipe.difficulty,
+        tags: recipe.tags ?? [],
+      });
+
+      try {
+        await this.db
+          .insert(recipeSummaries)
+          .values({
+            recipeId: id,
+            overview: summary.overview,
+            keyIngredients: summary.keyIngredients,
+            quickTips: summary.quickTips,
+          })
+          .onConflictDoUpdate({
+            target: recipeSummaries.recipeId,
+            set: {
+              overview: summary.overview,
+              keyIngredients: summary.keyIngredients,
+              quickTips: summary.quickTips,
+              createdAt: new Date(),
+            },
+          });
+      } catch {
+        // Non-fatal if cache table isn't migrated yet.
+      }
+
+      return { ...summary, source: 'ai' as const };
+    } catch (err) {
+      this.logger.warn(
+        `Recipe summary AI failed for ${id}, using fallback: ${err instanceof Error ? err.message : err}`,
+      );
+      const timePart = recipe.cookingTimeMinutes
+        ? `Ready in about ${recipe.cookingTimeMinutes} minutes`
+        : 'A homemade dish';
+      const diffPart = recipe.difficulty ? ` (${recipe.difficulty})` : '';
+      const overview = recipe.description?.trim()
+        ? `${recipe.description.trim()} ${timePart}${diffPart} with ${recipe.ingredients.length} ingredients across ${recipe.steps.length} steps.`
+        : `${recipe.title}: ${timePart.toLowerCase()}${diffPart} using ${recipe.ingredients.length} ingredients across ${recipe.steps.length} steps.`;
+      return {
+        overview,
+        keyIngredients: recipe.ingredients.slice(0, 5).map((i) => i.name),
+        quickTips: recipe.steps
+          .slice(0, 3)
+          .map((s) => s.instructionText.split(/(?<=[.!?])\s+/)[0])
+          .filter(Boolean),
+        source: 'fallback' as const,
+      };
+    }
   }
 
   async update(id: string, userId: string, dto: UpdateRecipeDto) {
@@ -398,6 +624,14 @@ export class RecipesService {
         .values({ recipeId: id, type: 'image', url: dto.imageUrl });
     }
 
+    try {
+      await this.db
+        .delete(recipeSummaries)
+        .where(eq(recipeSummaries.recipeId, id));
+    } catch {
+      // Ignore if cache table isn't migrated yet.
+    }
+
     const updated = await this.findById(id, userId);
 
     await this.classifyAndPersistHealth(id, {
@@ -431,7 +665,10 @@ export class RecipesService {
 
   async matchByIngredients(inputIngredients: string[]) {
     const normalized = inputIngredients.map((i) => i.toLowerCase().trim());
-    const allRecipes = await this.findAll();
+    // Explicit max: findAll()'s own default (60) would silently shrink the
+    // pool ingredient-matching scans over. This keeps today's matching
+    // quality while still being bounded rather than truly unlimited.
+    const allRecipes = await this.findAll({ limit: 200 });
 
     return Promise.all(
       allRecipes.map(async (recipe: RecipeRow & { likesCount?: number }) => {
@@ -477,41 +714,129 @@ export class RecipesService {
     ).then((results) => results.filter(Boolean));
   }
 
-  private async attachCounts(recipe: RecipeRow) {
-    const recipeIngredients = await this.db
-      .select()
-      .from(ingredients)
-      .where(eq(ingredients.recipeId, recipe.id));
+  /**
+   * Recipe rows → the card shape `GET /recipes` returns (also used by Saved).
+   *
+   * Batched: 7 queries for the whole list (one per related table) instead of
+   * 7 per recipe, which made a 24-card page cost ~170 round trips.
+   */
+  async toCards(rows: RecipeRow[]) {
+    if (rows.length === 0) return [];
+    const ids = rows.map((r) => r.id);
 
-    const recipeSteps = await this.db
-      .select()
-      .from(steps)
-      .where(eq(steps.recipeId, recipe.id))
-      .orderBy(steps.stepNumber);
+    const [
+      ingredientRows,
+      stepRows,
+      likeCounts,
+      commentCounts,
+      nutritionRows,
+      badgeRows,
+      imageRows,
+      ratingRows,
+      authorRows,
+    ] = await Promise.all([
+      this.db
+        .select()
+        .from(ingredients)
+        .where(inArray(ingredients.recipeId, ids)),
+      this.db
+        .select()
+        .from(steps)
+        .where(inArray(steps.recipeId, ids))
+        .orderBy(steps.recipeId, steps.stepNumber),
+      this.db
+        .select({ recipeId: recipeLikes.recipeId, count: count() })
+        .from(recipeLikes)
+        .where(inArray(recipeLikes.recipeId, ids))
+        .groupBy(recipeLikes.recipeId),
+      this.db
+        .select({ recipeId: recipeComments.recipeId, count: count() })
+        .from(recipeComments)
+        .where(inArray(recipeComments.recipeId, ids))
+        .groupBy(recipeComments.recipeId),
+      this.db
+        .select({
+          recipeId: recipeNutrition.recipeId,
+          calories: recipeNutrition.calories,
+          proteinG: recipeNutrition.proteinG,
+          carbsG: recipeNutrition.carbsG,
+          fatG: recipeNutrition.fatG,
+        })
+        .from(recipeNutrition)
+        .where(inArray(recipeNutrition.recipeId, ids)),
+      this.db
+        .select({ recipeId: recipeBadges.recipeId, badge: recipeBadges.badge })
+        .from(recipeBadges)
+        .where(inArray(recipeBadges.recipeId, ids)),
+      // Latest image per recipe.
+      this.db
+        .selectDistinctOn([media.recipeId], {
+          recipeId: media.recipeId,
+          url: media.url,
+        })
+        .from(media)
+        .where(and(inArray(media.recipeId, ids), eq(media.type, 'image')))
+        .orderBy(media.recipeId, desc(media.createdAt)),
+      this.getRatingStats(ids),
+      // Public author details for list cards (same fields as findById).
+      this.db
+        .select({
+          id: users.id,
+          name: users.name,
+          profileImage: users.profileImage,
+        })
+        .from(users)
+        .where(inArray(users.id, [...new Set(rows.map((r) => r.createdBy))])),
+    ]);
 
-    const [likesResult] = await this.db
-      .select({ count: count() })
-      .from(recipeLikes)
-      .where(eq(recipeLikes.recipeId, recipe.id));
+    const ingredientsBy = groupBy(ingredientRows, (r) => r.recipeId);
+    const stepsBy = groupBy(stepRows, (r) => r.recipeId);
+    const badgesBy = groupBy(badgeRows, (r) => r.recipeId);
+    const likesBy = new Map(likeCounts.map((r) => [r.recipeId, r.count]));
+    const commentsBy = new Map(commentCounts.map((r) => [r.recipeId, r.count]));
+    const nutritionBy = new Map(
+      nutritionRows.map(({ recipeId, ...n }) => [recipeId, n]),
+    );
+    const imageBy = new Map(imageRows.map((r) => [r.recipeId, r.url]));
+    const ratingBy = new Map(ratingRows.map((r) => [r.recipeId, r]));
+    const authorBy = new Map(authorRows.map((a) => [a.id, a]));
 
-    const [commentsResult] = await this.db
-      .select({ count: count() })
-      .from(recipeComments)
-      .where(eq(recipeComments.recipeId, recipe.id));
-
-    const { nutrition, badges } = await this.getHealthInfo(recipe.id);
-    const imageUrl = await this.getImageUrl(recipe.id);
-
-    return {
+    return rows.map((recipe) => ({
       ...recipe,
-      ingredients: recipeIngredients,
-      steps: recipeSteps,
-      likesCount: likesResult?.count ?? 0,
-      commentsCount: commentsResult?.count ?? 0,
-      nutrition,
-      badges,
-      imageUrl,
-    };
+      ingredients: ingredientsBy.get(recipe.id) ?? [],
+      steps: stepsBy.get(recipe.id) ?? [],
+      likesCount: likesBy.get(recipe.id) ?? 0,
+      commentsCount: commentsBy.get(recipe.id) ?? 0,
+      nutrition: nutritionBy.get(recipe.id) ?? null,
+      badges: (badgesBy.get(recipe.id) ?? []).map((b) => b.badge),
+      imageUrl: imageBy.get(recipe.id) ?? null,
+      averageRating: ratingBy.get(recipe.id)?.averageRating ?? null,
+      ratingsCount: ratingBy.get(recipe.id)?.ratingsCount ?? 0,
+      author: authorBy.get(recipe.createdBy) ?? null,
+    }));
+  }
+
+  /**
+   * Average star rating (rounded to 1 decimal) and number of ratings per
+   * recipe. Recipes with no ratings are simply absent from the result.
+   */
+  async getRatingStats(recipeIds: string[]) {
+    if (recipeIds.length === 0) return [];
+    const rows = await this.db
+      .select({
+        recipeId: recipeRatings.recipeId,
+        average: sql<string>`avg(${recipeRatings.rating})`,
+        ratingsCount: count(),
+      })
+      .from(recipeRatings)
+      .where(inArray(recipeRatings.recipeId, recipeIds))
+      .groupBy(recipeRatings.recipeId);
+    return rows.map((r) => ({
+      recipeId: r.recipeId,
+      // Postgres returns numeric averages as strings.
+      averageRating: Math.round(Number(r.average) * 10) / 10,
+      ratingsCount: r.ratingsCount,
+    }));
   }
 
   private async getImageUrl(recipeId: string): Promise<string | null> {

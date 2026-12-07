@@ -23,7 +23,9 @@
     "node": ">=18"
   },
   "overrides": {
-    "drizzle-orm": "^0.44.2"
+    "drizzle-orm": "^0.44.2",
+    "react": "19.2.3",
+    "react-dom": "19.2.3"
   },
   "packageManager": "npm@11.11.0",
   "workspaces": [

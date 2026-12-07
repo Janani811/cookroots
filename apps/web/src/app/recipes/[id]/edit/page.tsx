@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { SiteHeader } from "@/components/site-header";
+import { RecipeDetailSkeleton } from "@/components/skeletons";
 import { SortableList, type Keyed } from "@/components/sortable-list";
 import { useTranslation } from "@/lib/i18n/i18n-provider";
 
@@ -214,14 +215,7 @@ export default function EditRecipePage() {
   }
 
   if (loading || authLoading) {
-    return (
-      <div className="min-h-screen bg-background">
-        <SiteHeader />
-        <div className="flex min-h-[60vh] items-center justify-center">
-          <p className="text-muted-foreground">{t("common.loading")}</p>
-        </div>
-      </div>
-    );
+    return <RecipeDetailSkeleton />;
   }
 
   return (

@@ -1,18 +1,41 @@
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Icon, type IconName } from "@/components/ui/Icon";
+import { Text } from "@/components/ui/Text";
+import { cn } from "@/lib/cn";
+import type { ColorToken } from "@/lib/theme/tokens";
 
-type Tone = "primary" | "neutral" | "success";
+type Tone = "neutral" | "primary" | "secondary" | "accent" | "success" | "error" | "glass";
 
-const toneClasses: Record<Tone, { bg: string; text: string }> = {
-  primary: { bg: "bg-primary-100 dark:bg-primary-900", text: "text-primary-700 dark:text-primary-200" },
-  neutral: { bg: "bg-neutral-200 dark:bg-neutral-800", text: "text-neutral-700 dark:text-neutral-300" },
-  success: { bg: "bg-green-100 dark:bg-green-900", text: "text-green-800 dark:text-green-200" },
+const TONES: Record<Tone, { box: string; text: string; icon: ColorToken | "#FFFFFF" }> = {
+  neutral: { box: "bg-sunken", text: "text-ink-soft", icon: "inkSoft" },
+  primary: { box: "bg-primary-soft", text: "text-primary", icon: "primary" },
+  secondary: { box: "bg-secondary-soft", text: "text-secondary", icon: "secondary" },
+  accent: { box: "bg-accent-soft", text: "text-on-accent", icon: "onAccent" },
+  success: { box: "bg-success-soft", text: "text-success", icon: "success" },
+  error: { box: "bg-error-soft", text: "text-error", icon: "error" },
+  /** Translucent dark pill for use over photography. */
+  glass: { box: "bg-black/40", text: "text-white", icon: "#FFFFFF" },
 };
 
-export function Badge({ children, tone = "neutral" }: { children: string; tone?: Tone }) {
-  const { bg, text } = toneClasses[tone];
+/** Small non-interactive label (difficulty, dietary badges, "Private"). */
+export function Badge({
+  children,
+  tone = "neutral",
+  icon,
+  className,
+}: {
+  children: string;
+  tone?: Tone;
+  icon?: IconName;
+  className?: string;
+}) {
+  const t = TONES[tone];
   return (
-    <View className={`rounded-full px-3 py-1 ${bg}`}>
-      <Text className={`text-xs font-medium ${text}`}>{children}</Text>
+    <View className={cn("flex-row items-center gap-1 self-start rounded-full px-2.5 py-1", t.box, className)}>
+      {icon ? <Icon name={icon} size={12} color={t.icon} /> : null}
+      <Text variant="raw" className={cn("font-sans-bold text-[11px] leading-[14px]", t.text)} tone="none">
+        {children}
+      </Text>
     </View>
   );
 }

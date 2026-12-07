@@ -1,0 +1,1 @@
+ALTER TABLE "recipe_comments" ADD COLUMN "updated_at" timestamp with time zone;

@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Cancel an in-progress run when a newer commit lands on the same branch/PR.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Lint, type-check, build & test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CI: true
+      # Turbo telemetry off in CI.
+      TURBO_TELEMETRY_DISABLED: 1
+      NEXT_TELEMETRY_DISABLED: 1
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          # Node 24 ships npm 11, matching "packageManager": "npm@11" in package.json.
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Lint fails on errors only; web has existing `any` warnings that are
+      # reported but not blocking yet (local `npm run lint` is still strict).
+      - name: Lint
+        run: npx turbo run lint:check
+
+      # Includes mobile (tsc) — Expo has no build step to run here.
+      - name: Type-check
+        run: npx turbo run check-types
+
+      # Kept separate from check-types: both write to apps/web/.next and race
+      # if run in parallel.
+      - name: Build
+        run: npx turbo run build --filter=!mobile
+
+      - name: Test
+        run: npx turbo run test

@@ -1,3 +1,35 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Light defaults, so anything rendered outside ThemeProvider (e.g. the root
+   ErrorBoundary) still resolves the semantic colours. ThemeProvider overrides
+   these per theme with NativeWind's vars(). Keep in sync with lib/theme/tokens.ts. */
+:root {
+  --c-background: 255 248 237;
+  --c-surface: 255 255 255;
+  --c-sunken: 245 239 227;
+  --c-elevated: 255 255 255;
+  --c-line: 236 228 213;
+  --c-line-strong: 219 209 190;
+  --c-ink: 39 42 37;
+  --c-ink-soft: 90 93 85;
+  --c-muted: 133 135 126;
+  --c-primary: 23 77 50;
+  --c-primary-soft: 232 239 231;
+  --c-on-primary: 255 248 237;
+  --c-botanical: 76 122 82;
+  --c-sage: 168 185 154;
+  --c-secondary: 200 90 36;
+  --c-secondary-soft: 249 229 217;
+  --c-accent: 242 165 26;
+  --c-accent-soft: 253 241 214;
+  --c-on-accent: 59 40 4;
+  --c-success: 59 122 76;
+  --c-success-soft: 227 240 229;
+  --c-warning: 168 108 23;
+  --c-warning-soft: 251 240 218;
+  --c-error: 179 71 58;
+  --c-error-soft: 248 227 223;
+  --c-overlay: 20 22 18;
+}

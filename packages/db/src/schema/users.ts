@@ -14,6 +14,8 @@ export const users = pgTable("users", {
   website: text("website"),
   instagram: text("instagram"),
   role: userRoleEnum("role").notNull().default("viewer"),
+  // Null until the user clicks the link in their verification email.
+  emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),

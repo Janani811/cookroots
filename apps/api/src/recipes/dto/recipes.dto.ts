@@ -5,6 +5,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Max,
   Min,
   MinLength,
   ValidateNested,
@@ -157,6 +158,33 @@ export class SearchRecipesDto {
   @IsOptional()
   @IsUUID()
   createdBy?: string;
+
+  /** Only recipes carrying this health badge (e.g. "vegan"). */
+  @IsOptional()
+  @IsEnum(['healthy', 'high_protein', 'low_calorie', 'vegan', 'vegetarian'])
+  badge?: 'healthy' | 'high_protein' | 'low_calorie' | 'vegan' | 'vegetarian';
+
+  /** Only recipes that take at most this many minutes (recipes without a time are excluded). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(1440)
+  maxMinutes?: number;
+
+  /** Optional paging for "Load more"; defaults to page 1 of 60 (see findAll). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number;
 }
 
 export class RecipeIdParamDto {
@@ -173,4 +201,13 @@ export class MatchIngredientsDto {
   @IsArray()
   @IsString({ each: true })
   ingredients!: string[];
+}
+
+export class TagStatsDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(200)
+  limit?: number;
 }

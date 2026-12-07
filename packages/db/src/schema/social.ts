@@ -1,5 +1,6 @@
 import {
   type AnyPgColumn,
+  index,
   integer,
   pgEnum,
   pgTable,
@@ -45,7 +46,13 @@ export const recipeComments = pgTable("recipe_comments", {
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
-});
+  // Set when the author edits the comment; null means never edited.
+  updatedAt: timestamp("updated_at", { withTimezone: true }),
+}, (table) => [
+  index("recipe_comments_recipe_created_idx").on(table.recipeId, table.createdAt),
+  // Replies of a comment (cascade delete, thread grouping).
+  index("recipe_comments_parent_idx").on(table.parentCommentId),
+]);
 
 export const commentLikes = pgTable(
   "comment_likes",
@@ -122,4 +129,4 @@ export const triedPosts = pgTable("tried_posts", {
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
-});
+}, (table) => [index("tried_posts_recipe_created_idx").on(table.recipeId, table.createdAt)]);

@@ -1,7 +1,7 @@
 import { createContext, ReactNode, useContext, useState } from "react";
 
 export interface CreateRecipeState {
-  inputMethod: "text" | "voice";
+  inputMethod: "text" | "voice" | "manual";
   recipeText: string;
   language: string;
   title: string;
@@ -26,10 +26,29 @@ const initialState: CreateRecipeState = {
   cookingTimeMinutes: null,
 };
 
+/** The subset of state that represents "the recipe itself", as opposed to
+ * input-method bookkeeping (recipeText/language/inputMethod). */
+const blankRecipeFields: Pick<
+  CreateRecipeState,
+  "title" | "description" | "difficulty" | "tags" | "ingredients" | "steps" | "cookingTimeMinutes"
+> = {
+  title: "",
+  description: "",
+  difficulty: "medium",
+  tags: [],
+  ingredients: [],
+  steps: [],
+  cookingTimeMinutes: null,
+};
+
 interface CreateRecipeContextValue {
   state: CreateRecipeState;
   update: (updates: Partial<CreateRecipeState>) => void;
   reset: () => void;
+  /** Clears only the recipe content (title/ingredients/steps/etc.), leaving
+   * recipeText/language/inputMethod alone — for the "Reset" button on the
+   * preview screen, which stays on that screen rather than starting over. */
+  resetRecipeFields: () => void;
 }
 
 const CreateRecipeContext = createContext<CreateRecipeContextValue | null>(null);
@@ -45,8 +64,12 @@ export function CreateRecipeProvider({ children }: { children: ReactNode }) {
     setState(initialState);
   }
 
+  function resetRecipeFields() {
+    setState((s) => ({ ...s, ...blankRecipeFields }));
+  }
+
   return (
-    <CreateRecipeContext.Provider value={{ state, update, reset }}>
+    <CreateRecipeContext.Provider value={{ state, update, reset, resetRecipeFields }}>
       {children}
     </CreateRecipeContext.Provider>
   );

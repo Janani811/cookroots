@@ -1,40 +1,65 @@
-import { ActivityIndicator, Pressable, PressableProps, Text } from "react-native";
+import { ActivityIndicator, View, type PressableProps } from "react-native";
+import { Icon, type IconName } from "@/components/ui/Icon";
+import { PressableScale } from "@/components/ui/PressableScale";
+import { Text } from "@/components/ui/Text";
+import { cn } from "@/lib/cn";
+import { useColors } from "@/lib/theme-context";
+import type { ColorToken } from "@/lib/theme/tokens";
 
-type Variant = "primary" | "outline" | "ghost" | "danger";
+export type ButtonVariant = "primary" | "secondary" | "accent" | "outline" | "ghost" | "danger" | "inverse" | "glass";
 type Size = "sm" | "md" | "lg";
 
-interface ButtonProps extends Omit<PressableProps, "children"> {
+const CONTAINER: Record<ButtonVariant, string> = {
+  primary: "bg-primary",
+  secondary: "bg-primary-soft",
+  accent: "bg-secondary",
+  outline: "border border-line-strong bg-surface",
+  ghost: "bg-transparent",
+  danger: "bg-error-soft",
+  inverse: "bg-cream",
+  /** Translucent, for dark brand surfaces and photography. */
+  glass: "bg-white/15",
+};
+
+/** Text/icon colour per variant, as tokens (inverse sits on brand forest, so it is fixed). */
+const FOREGROUND: Record<ButtonVariant, ColorToken | "forest" | "cream"> = {
+  primary: "onPrimary",
+  secondary: "primary",
+  accent: "onPrimary",
+  outline: "ink",
+  ghost: "primary",
+  danger: "error",
+  inverse: "forest",
+  glass: "cream",
+};
+
+const TEXT_CLASS: Record<ButtonVariant, string> = {
+  primary: "text-on-primary",
+  secondary: "text-primary",
+  accent: "text-white",
+  outline: "text-ink",
+  ghost: "text-primary",
+  danger: "text-error",
+  inverse: "text-forest",
+  glass: "text-cream",
+};
+
+const SIZE: Record<Size, { box: string; text: string; icon: number }> = {
+  sm: { box: "h-9 px-4 gap-1.5", text: "font-sans-bold text-[13px] leading-[17px]", icon: 16 },
+  md: { box: "h-12 px-5 gap-2", text: "font-sans-bold text-[15px] leading-[20px]", icon: 18 },
+  lg: { box: "h-14 px-6 gap-2.5", text: "font-sans-bold text-[16px] leading-[21px]", icon: 20 },
+};
+
+export type ButtonProps = Omit<PressableProps, "children" | "style"> & {
   children: string;
-  variant?: Variant;
+  variant?: ButtonVariant;
   size?: Size;
   loading?: boolean;
+  /** Stretch to the container width. */
   fullWidth?: boolean;
-}
-
-const containerByVariant: Record<Variant, string> = {
-  primary: "bg-primary",
-  outline: "border border-primary bg-transparent",
-  ghost: "bg-transparent",
-  danger: "border border-danger bg-transparent",
-};
-
-const textByVariant: Record<Variant, string> = {
-  primary: "text-white",
-  outline: "text-primary",
-  ghost: "text-neutral-900 dark:text-neutral-100",
-  danger: "text-danger",
-};
-
-const paddingBySize: Record<Size, string> = {
-  sm: "px-3 py-2",
-  md: "px-4 py-3",
-  lg: "px-5 py-4",
-};
-
-const textSizeBySize: Record<Size, string> = {
-  sm: "text-sm",
-  md: "text-base",
-  lg: "text-base",
+  icon?: IconName;
+  iconRight?: IconName;
+  className?: string;
 };
 
 export function Button({
@@ -42,24 +67,50 @@ export function Button({
   variant = "primary",
   size = "md",
   loading = false,
-  fullWidth = true,
+  fullWidth = false,
   disabled,
+  icon,
+  iconRight,
   className,
   ...props
-}: ButtonProps & { className?: string }) {
+}: ButtonProps) {
+  const colors = useColors();
   const isDisabled = disabled || loading;
+  const fg = FOREGROUND[variant];
+  const fgColor =
+    fg === "forest" ? "#174D32" : fg === "cream" ? "#FFF8ED" : variant === "accent" ? "#FFFFFF" : colors[fg];
+  const s = SIZE[size];
+
   return (
-    <Pressable
-      className={`rounded-xl items-center justify-center flex-row gap-2 ${paddingBySize[size]} ${containerByVariant[variant]} ${fullWidth ? "" : "self-start"} ${isDisabled ? "opacity-50" : ""} ${className ?? ""}`}
+    <PressableScale
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!isDisabled, busy: loading }}
+      accessibilityLabel={props.accessibilityLabel ?? children}
       disabled={isDisabled}
+      haptic={variant === "primary" || variant === "accent"}
+      className={cn(
+        "flex-row items-center justify-center rounded-full",
+        s.box,
+        CONTAINER[variant],
+        fullWidth ? "self-stretch" : "self-start",
+        // Disabled reads as muted; loading keeps its colour (it is busy, not unavailable).
+        disabled && !loading && "opacity-45",
+        loading && "opacity-90",
+        className
+      )}
       {...props}
     >
-      {loading && (
-        <ActivityIndicator size="small" color={variant === "primary" ? "#fff" : "#4C9A2A"} />
-      )}
-      <Text className={`text-center font-semibold ${textSizeBySize[size]} ${textByVariant[variant]}`}>
+      {loading ? (
+        <ActivityIndicator size="small" color={fgColor} />
+      ) : icon ? (
+        <Icon name={icon} size={s.icon} color={fgColor} />
+      ) : null}
+      <Text variant="raw" className={cn(s.text, TEXT_CLASS[variant])} tone="none" numberOfLines={1}>
         {children}
       </Text>
-    </Pressable>
+      {iconRight && !loading ? <Icon name={iconRight} size={s.icon} color={fgColor} /> : null}
+      {/* Keeps label centred when only a leading icon/spinner is present. */}
+      {(icon || loading) && !iconRight && fullWidth ? <View style={{ width: s.icon }} /> : null}
+    </PressableScale>
   );
 }

@@ -1,10 +1,15 @@
+import { router } from "expo-router";
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
+import { Alert, Pressable, View } from "react-native";
+import { CommentComposer } from "@/components/CommentComposer";
 import { EmojiReactions } from "@/components/EmojiReactions";
-import { EmojiPickerButton } from "@/components/EmojiPickerButton";
+import { Avatar } from "@/components/ui/Avatar";
+import { Button } from "@/components/ui/Button";
+import { Icon } from "@/components/ui/Icon";
+import { Input } from "@/components/ui/Input";
+import { Text } from "@/components/ui/Text";
 import type { ReactionSummary } from "@/lib/api";
+import { formatRelative } from "@/lib/format";
 
 export type CommentData = {
   id: string;
@@ -12,11 +17,21 @@ export type CommentData = {
   text?: string;
   content?: string;
   createdAt: string;
+  updatedAt?: string | null;
   authorName?: string;
-  user?: { id?: string; name?: string };
+  user?: { id?: string; name?: string; profileImage?: string | null };
   likesCount?: number;
   likedByViewer?: boolean;
   reactions?: ReactionSummary[];
+};
+
+/** Who is viewing, and what to do when they edit/delete a comment. */
+export type CommentManageProps = {
+  currentUserId?: string;
+  /** The recipe owner may delete (not edit) any comment on their recipe. */
+  recipeOwnerId?: string;
+  onEdit: (commentId: string, content: string) => Promise<void>;
+  onDelete: (commentId: string) => void;
 };
 
 function CommentRow({
@@ -24,38 +39,152 @@ function CommentRow({
   onLike,
   onReact,
   onReplyPress,
+  manage,
+  hasReplies = false,
+  isReply = false,
 }: {
   comment: CommentData;
   onLike: (commentId: string, liked: boolean) => void;
   onReact: (commentId: string, emoji: string, reactedByViewer: boolean) => void;
   onReplyPress?: () => void;
+  manage: CommentManageProps;
+  hasReplies?: boolean;
+  isReply?: boolean;
 }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const body = comment.content || comment.text || "";
+  const isAuthor = !!manage.currentUserId && comment.user?.id === manage.currentUserId;
+  const canDelete = isAuthor || (!!manage.currentUserId && manage.recipeOwnerId === manage.currentUserId);
+
+  function startEdit() {
+    setDraft(body);
+    setEditing(true);
+  }
+
+  async function saveEdit() {
+    const next = draft.trim();
+    if (!next) return;
+    if (next === body) {
+      setEditing(false);
+      return;
+    }
+    setSaving(true);
+    try {
+      await manage.onEdit(comment.id, next);
+      setEditing(false);
+    } catch {
+      // The screen shows a toast; keep the editor open so the draft isn't lost.
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function confirmDelete() {
+    Alert.alert("Delete comment", hasReplies ? "Delete this comment? Its replies will be deleted too." : "Delete this comment?", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete", style: "destructive", onPress: () => manage.onDelete(comment.id) },
+    ]);
+  }
+
+  function openMenu() {
+    Alert.alert("Comment", undefined, [
+      ...(isAuthor ? [{ text: "Edit", onPress: startEdit }] : []),
+      ...(canDelete ? [{ text: "Delete", style: "destructive" as const, onPress: confirmDelete }] : []),
+      { text: "Cancel", style: "cancel" as const },
+    ]);
+  }
+
+  const realName = comment.user?.name || comment.authorName || "Anonymous";
+  const displayName = isAuthor ? "You" : realName;
+  // Badge other people's view of the recipe creator; redundant next to "You".
+  const isRecipeAuthor = !!comment.user?.id && comment.user.id === manage.recipeOwnerId && !isAuthor;
+  const openProfile = comment.user?.id ? () => router.push(`/users/${comment.user!.id}`) : undefined;
+
   return (
-    <View>
-      <Text className="font-semibold text-neutral-900 dark:text-neutral-50">
-        {comment.user?.name || comment.authorName || "Anonymous"}
-      </Text>
-      <Text className="mt-1 text-sm text-neutral-600 dark:text-neutral-400">{comment.content || comment.text}</Text>
-      <View className="mt-2 flex-row flex-wrap items-center gap-4">
-        <Pressable
-          onPress={() => onLike(comment.id, !!comment.likedByViewer)}
-          className="flex-row items-center gap-1"
-        >
-          <Text className="text-xs">{comment.likedByViewer ? "❤️" : "🤍"}</Text>
-          {comment.likesCount ? (
-            <Text className="text-xs text-neutral-500 dark:text-neutral-400">{comment.likesCount}</Text>
+    <View className="flex-row gap-3">
+      <Pressable onPress={openProfile} disabled={!openProfile} accessibilityRole="button" accessibilityLabel={`${realName}'s profile`}>
+        <Avatar uri={comment.user?.profileImage} name={realName} size={isReply ? "xs" : "sm"} />
+      </Pressable>
+
+      <View className="flex-1">
+        <View className="flex-row items-start justify-between gap-2">
+          <View className="flex-1 flex-row flex-wrap items-center gap-x-1.5">
+            <Text variant="label" onPress={openProfile}>
+              {displayName}
+            </Text>
+            {isRecipeAuthor ? (
+              <View className="rounded-full bg-secondary-soft px-2 py-0.5">
+                <Text variant="raw" tone="secondary" className="font-sans-bold text-[10px] leading-[13px]">
+                  AUTHOR
+                </Text>
+              </View>
+            ) : null}
+            <Text variant="caption" tone="muted">
+              {`${formatRelative(comment.createdAt)}${comment.updatedAt ? " · edited" : ""}`}
+            </Text>
+          </View>
+          {!editing && (isAuthor || canDelete) ? (
+            <Pressable onPress={openMenu} hitSlop={10} accessibilityRole="button" accessibilityLabel="Comment options">
+              <Icon name="ellipsis-horizontal" size={18} color="muted" />
+            </Pressable>
           ) : null}
-        </Pressable>
-        {onReplyPress && (
-          <Pressable onPress={onReplyPress}>
-            <Text className="text-xs font-medium text-neutral-500 dark:text-neutral-400">Reply</Text>
-          </Pressable>
+        </View>
+
+        {editing ? (
+          <View className="mt-2">
+            <Input value={draft} onChangeText={setDraft} multiline maxLength={2000} autoFocus />
+            <View className="mt-2 flex-row gap-2">
+              <Button size="sm" onPress={saveEdit} loading={saving}>
+                Save
+              </Button>
+              <Button size="sm" variant="ghost" onPress={() => setEditing(false)} disabled={saving}>
+                Cancel
+              </Button>
+            </View>
+          </View>
+        ) : (
+          <Text variant="body" tone="soft" className="mt-1">
+            {body}
+          </Text>
+        )}
+
+        {!editing && (
+          <>
+            <View className="mt-2 flex-row items-center gap-5">
+              <Pressable
+                onPress={() => onLike(comment.id, !!comment.likedByViewer)}
+                className="flex-row items-center gap-1"
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityState={{ selected: !!comment.likedByViewer }}
+                accessibilityLabel={`Like comment${comment.likesCount ? `, ${comment.likesCount} likes` : ""}`}
+              >
+                <Icon name={comment.likedByViewer ? "heart" : "heart-outline"} size={16} color={comment.likedByViewer ? "secondary" : "muted"} />
+                {comment.likesCount ? (
+                  <Text variant="caption" tone="muted">
+                    {String(comment.likesCount)}
+                  </Text>
+                ) : null}
+              </Pressable>
+              {onReplyPress && (
+                <Pressable onPress={onReplyPress} className="flex-row items-center gap-1" hitSlop={8} accessibilityRole="button">
+                  <Icon name="return-down-forward-outline" size={16} color="muted" />
+                  <Text variant="caption" tone="muted">
+                    Reply
+                  </Text>
+                </Pressable>
+              )}
+            </View>
+            <EmojiReactions
+              reactions={comment.reactions ?? []}
+              onToggle={(emoji, reactedByViewer) => onReact(comment.id, emoji, reactedByViewer)}
+            />
+          </>
         )}
       </View>
-      <EmojiReactions
-        reactions={comment.reactions ?? []}
-        onToggle={(emoji, reactedByViewer) => onReact(comment.id, emoji, reactedByViewer)}
-      />
     </View>
   );
 }
@@ -66,68 +195,50 @@ export function CommentThread({
   onLike,
   onReact,
   onSubmitReply,
+  manage,
 }: {
   comment: CommentData;
   replies: CommentData[];
   onLike: (commentId: string, liked: boolean) => void;
   onReact: (commentId: string, emoji: string, reactedByViewer: boolean) => void;
   onSubmitReply: (parentId: string, text: string) => Promise<void>;
+  manage: CommentManageProps;
 }) {
   const [replyOpen, setReplyOpen] = useState(false);
-  const [replyText, setReplyText] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-
-  async function handleSubmit() {
-    if (!replyText.trim()) return;
-    setSubmitting(true);
-    try {
-      await onSubmitReply(comment.id, replyText.trim());
-      setReplyText("");
-      setReplyOpen(false);
-    } finally {
-      setSubmitting(false);
-    }
-  }
 
   return (
-    <View className="mt-3 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-4">
+    <View className="border-b border-line py-5">
       <CommentRow
         comment={comment}
         onLike={onLike}
         onReact={onReact}
         onReplyPress={() => setReplyOpen((v) => !v)}
+        manage={manage}
+        hasReplies={replies.length > 0}
       />
 
-      {replyOpen && (
-        <View className="ml-4 mt-3">
-          <View>
-            <Input
-              placeholder="Write a reply..."
-              value={replyText}
-              onChangeText={setReplyText}
-              className="pr-12"
-            />
-            <View className="absolute bottom-2 right-2">
-              <EmojiPickerButton onSelect={(emoji) => setReplyText((prev) => prev + emoji)} />
-            </View>
-          </View>
-          <Button
-            className="mt-2"
-            size="sm"
-            fullWidth={false}
-            onPress={handleSubmit}
-            loading={submitting}
-          >
-            Post Reply
-          </Button>
+      {replies.length > 0 && (
+        <View className="ml-[18px] mt-4 gap-4 border-l-2 border-line pl-5">
+          {[...replies]
+            .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+            .map((reply) => (
+              <CommentRow key={reply.id} comment={reply} onLike={onLike} onReact={onReact} manage={manage} isReply />
+            ))}
         </View>
       )}
 
-      {replies.length > 0 && (
-        <View className="ml-4 mt-3 gap-3 border-l border-neutral-200 dark:border-neutral-800 pl-3">
-          {replies.map((reply) => (
-            <CommentRow key={reply.id} comment={reply} onLike={onLike} onReact={onReact} />
-          ))}
+      {replyOpen && (
+        <View className="ml-12 mt-3">
+          <CommentComposer
+            compact
+            autoFocus
+            placeholder="Write a reply…"
+            onSubmit={async (text) => {
+              await onSubmitReply(comment.id, text);
+              setReplyOpen(false);
+              return true;
+            }}
+          />
         </View>
       )}
     </View>

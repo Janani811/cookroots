@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { VerifiedEmailGuard } from '../auth/verified-email.guard';
 import { UploadService } from './upload.service';
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -19,7 +20,7 @@ const ALLOWED_MIME_TYPES = new Set([
 ]);
 
 @Controller('upload')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, VerifiedEmailGuard)
 export class UploadController {
   constructor(private readonly uploadService: UploadService) {}
 

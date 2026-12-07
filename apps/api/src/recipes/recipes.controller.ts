@@ -11,12 +11,14 @@ import {
 } from '@nestjs/common';
 import { CurrentUser } from '../common/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { VerifiedEmailGuard } from '../auth/verified-email.guard';
 import { OptionalAuthGuard } from '../auth/optional-auth.guard';
 import {
   CreateRecipeDto,
   MatchIngredientsDto,
   RecipeIdParamDto,
   SearchRecipesDto,
+  TagStatsDto,
   TranslateRecipeDto,
   UpdateRecipeDto,
 } from './dto/recipes.dto';
@@ -27,7 +29,7 @@ export class RecipesController {
   constructor(private readonly recipesService: RecipesService) {}
 
   @Post()
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, VerifiedEmailGuard)
   create(@Body() dto: CreateRecipeDto, @CurrentUser() userId: string) {
     return this.recipesService.create(dto, userId);
   }
@@ -36,6 +38,12 @@ export class RecipesController {
   @UseGuards(OptionalAuthGuard)
   findAll(@Query() query: SearchRecipesDto, @CurrentUser() userId?: string) {
     return this.recipesService.findAll(query, userId);
+  }
+
+  /** Public tag counts for discovery categories; declared before ':id'. */
+  @Get('tags')
+  tagStats(@Query() query: TagStatsDto) {
+    return this.recipesService.tagStats(query.limit);
   }
 
   @Post('match-ingredients')
@@ -57,6 +65,12 @@ export class RecipesController {
     @CurrentUser() userId?: string,
   ) {
     return this.recipesService.translate(params.id, dto.language, userId);
+  }
+
+  @Post(':id/summarize')
+  @UseGuards(OptionalAuthGuard)
+  summarize(@Param() params: RecipeIdParamDto, @CurrentUser() userId?: string) {
+    return this.recipesService.summarize(params.id, userId);
   }
 
   @Patch(':id')

@@ -1,59 +1,109 @@
-import { Stack } from "expo-router";
+import { useFonts } from "expo-font";
+import { Stack, type ErrorBoundaryProps } from "expo-router";
+import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
+import { useEffect } from "react";
+import { View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { StatusView } from "@/components/StatusView";
+import "@/components/ui/animated";
 import { AuthProvider } from "@/lib/auth-context";
 import { CreateRecipeProvider } from "@/lib/create-recipe-context";
+import { appFonts } from "@/lib/fonts";
+import { SavedProvider } from "@/lib/saved-context";
 import { ThemeProvider, useTheme } from "@/lib/theme-context";
+import { ToastProvider } from "@/lib/toast-context";
 import "../global.css";
 
+SplashScreen.preventAutoHideAsync().catch(() => {});
+
 function ThemedStack() {
-  const { theme } = useTheme();
-  const isDark = theme === "dark";
-  const tint = isDark ? "#6EBB49" : "#4C9A2A";
-  const bg = isDark ? "#12180F" : "#ffffff";
-  const text = isDark ? "#E9F2E2" : "#171717";
+  const { theme, colors } = useTheme();
 
   return (
     <>
-      <StatusBar style={isDark ? "light" : "dark"} />
+      <StatusBar style={theme === "dark" ? "light" : "dark"} />
       <Stack
         screenOptions={{
-          headerTintColor: tint,
-          headerTitleStyle: { color: text },
-          headerStyle: { backgroundColor: bg },
+          headerTintColor: colors.ink,
+          headerTitleStyle: { color: colors.ink, fontFamily: "Manrope_700Bold", fontSize: 16 },
+          headerStyle: { backgroundColor: colors.background },
           headerShadowVisible: false,
-          contentStyle: { backgroundColor: bg },
+          headerBackButtonDisplayMode: "minimal",
+          contentStyle: { backgroundColor: colors.background },
         }}
       >
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="(auth)/login" options={{ title: "Sign In" }} />
-          <Stack.Screen name="(auth)/signup" options={{ title: "Create Account" }} />
-          <Stack.Screen name="(auth)/forgot-password" options={{ title: "Forgot Password" }} />
-          <Stack.Screen name="(auth)/reset-password" options={{ title: "Reset Password" }} />
-          <Stack.Screen name="recipes/[id]/index" options={{ title: "Recipe" }} />
-          <Stack.Screen name="recipes/[id]/cook" options={{ title: "Cooking Mode" }} />
-          <Stack.Screen name="recipes/[id]/edit" options={{ title: "Edit Recipe" }} />
-          <Stack.Screen name="recipes/match" options={{ title: "What Can I Cook?" }} />
-          <Stack.Screen name="grocery/index" options={{ title: "Grocery Lists" }} />
-          <Stack.Screen name="grocery/[listId]" options={{ title: "Grocery List" }} />
-          <Stack.Screen name="notifications" options={{ title: "Notifications" }} />
-          <Stack.Screen name="create/preview" options={{ title: "Preview" }} />
-          <Stack.Screen name="create/details" options={{ title: "Final Review" }} />
-        </Stack>
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="(auth)/login" options={{ headerShown: false }} />
+        <Stack.Screen name="(auth)/signup" options={{ headerShown: false }} />
+        <Stack.Screen name="(auth)/forgot-password" options={{ headerShown: false }} />
+        <Stack.Screen name="(auth)/reset-password" options={{ headerShown: false }} />
+        <Stack.Screen name="recipes/[id]/index" options={{ headerShown: false }} />
+        <Stack.Screen
+          name="recipes/[id]/cook"
+          options={{ headerShown: false, presentation: "fullScreenModal", animation: "slide_from_bottom" }}
+        />
+        <Stack.Screen name="recipes/[id]/edit" options={{ title: "Edit recipe" }} />
+        <Stack.Screen name="recipes/match" options={{ title: "" }} />
+        <Stack.Screen name="grocery/index" options={{ title: "" }} />
+        <Stack.Screen name="grocery/[listId]" options={{ title: "" }} />
+        <Stack.Screen name="notifications" options={{ title: "" }} />
+        <Stack.Screen name="my-recipes" options={{ title: "" }} />
+        <Stack.Screen name="edit-profile" options={{ title: "Edit profile", presentation: "modal" }} />
+        <Stack.Screen name="users/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="create/preview" options={{ title: "Review" }} />
+        <Stack.Screen name="create/details" options={{ title: "Publish" }} />
+      </Stack>
     </>
   );
 }
 
-export default function RootLayout() {
+/**
+ * Catches render crashes anywhere in the app. It replaces the root layout, so
+ * it renders outside the app's providers — keep it self-contained.
+ */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  if (__DEV__) console.error(error);
   return (
     <SafeAreaProvider>
-      <AuthProvider>
-        <CreateRecipeProvider>
-          <ThemeProvider>
-            <ThemedStack />
-          </ThemeProvider>
-        </CreateRecipeProvider>
-      </AuthProvider>
+      <ThemeProvider>
+        <View className="flex-1 bg-background">
+          <StatusView
+            icon="cloud-offline-outline"
+            title="Something went wrong"
+            description="CookRoots hit an unexpected problem. Please try again."
+            actions={[{ label: "Try again", onPress: retry, icon: "refresh" }]}
+          />
+        </View>
+      </ThemeProvider>
+    </SafeAreaProvider>
+  );
+}
+
+export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts(appFonts);
+  const ready = fontsLoaded || !!fontError;
+
+  useEffect(() => {
+    if (ready) SplashScreen.hideAsync().catch(() => {});
+  }, [ready]);
+
+  // Keep the native splash up until fonts are ready (no flash of system type).
+  if (!ready) return null;
+
+  return (
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <AuthProvider>
+          <SavedProvider>
+            <CreateRecipeProvider>
+              <ToastProvider>
+                <ThemedStack />
+              </ToastProvider>
+            </CreateRecipeProvider>
+          </SavedProvider>
+        </AuthProvider>
+      </ThemeProvider>
     </SafeAreaProvider>
   );
 }
