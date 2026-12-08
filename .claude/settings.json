@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(**/google-services.json)",
+      "Edit(**/google-services.json)",
+      "Read(**/*firebase-adminsdk*.json)",
+      "Edit(**/*firebase-adminsdk*.json)",
+      "Read(**/service-account*.json)",
+      "Edit(**/service-account*.json)"
+    ]
+  }
+}

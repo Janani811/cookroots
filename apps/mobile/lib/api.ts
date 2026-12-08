@@ -227,6 +227,22 @@ export const api = {
     });
   },
 
+  /** Registers this device's Expo push token for the signed-in user. */
+  registerPushToken(token: string) {
+    return request<{ success: boolean }>("/notifications/push-tokens", {
+      method: "POST",
+      body: JSON.stringify({ token, platform: "android" }),
+    });
+  },
+
+  /** Stops pushes to this device for the signed-in user (call before signing out). */
+  unregisterPushToken(token: string) {
+    return request<{ success: boolean }>("/notifications/push-tokens", {
+      method: "DELETE",
+      body: JSON.stringify({ token }),
+    });
+  },
+
   resendVerification() {
     return request<{ message: string; alreadyVerified?: boolean; devVerifyUrl?: string }>(
       "/auth/resend-verification",

@@ -1,3 +1,4 @@
+import * as Notifications from "expo-notifications";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { AppState } from "react-native";
@@ -19,6 +20,13 @@ export function NotificationBellButton({ variant = "outline" }: { variant?: "out
       .then((r) => setCount(r.count))
       .catch(() => {});
   }, [user]);
+
+  // A push that arrives while the app is open means there's something new.
+  useEffect(() => {
+    if (!user) return;
+    const sub = Notifications.addNotificationReceivedListener(() => refresh());
+    return () => sub.remove();
+  }, [user, refresh]);
 
   // Poll only while the app is in the foreground; catch up when it returns.
   useEffect(() => {

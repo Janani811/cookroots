@@ -9,12 +9,17 @@ import {
 } from '@repo/db';
 import { count, desc } from 'drizzle-orm';
 import { DATABASE } from '../db/database.constants';
+import { buildPushMessage } from './push-message';
+import { PushService } from './push.service';
 
 type NotificationType = 'like' | 'comment' | 'reply' | 'rating' | 'tried';
 
 @Injectable()
 export class NotificationsService {
-  constructor(@Inject(DATABASE) private readonly db: Database) {}
+  constructor(
+    @Inject(DATABASE) private readonly db: Database,
+    private readonly push: PushService,
+  ) {}
 
   /** No-ops when the actor is the recipient (e.g. liking your own recipe). */
   async create(params: {
@@ -31,7 +36,49 @@ export class NotificationsService {
       .values(params)
       .returning();
 
+    await this.sendPush(params);
     return notification;
+  }
+
+  /** Phone notification for the recipient's devices (best effort, never throws). */
+  private async sendPush(params: {
+    userId: string;
+    actorId: string;
+    type: NotificationType;
+    recipeId?: string;
+    data?: string;
+  }) {
+    try {
+      const [actor] = await this.db
+        .select({ name: users.name })
+        .from(users)
+        .where(eq(users.id, params.actorId))
+        .limit(1);
+      const [recipe] = params.recipeId
+        ? await this.db
+            .select({ title: recipes.title })
+            .from(recipes)
+            .where(eq(recipes.id, params.recipeId))
+            .limit(1)
+        : [];
+      const { title, body } = buildPushMessage({
+        type: params.type,
+        actorName: actor?.name ?? null,
+        recipeTitle: recipe?.title ?? null,
+        data: params.data,
+      });
+      await this.push.sendToUser(params.userId, {
+        title,
+        body,
+        // The app opens the recipe when tapped, or the Notifications screen.
+        data: {
+          type: params.type,
+          ...(params.recipeId ? { recipeId: params.recipeId } : {}),
+        },
+      });
+    } catch {
+      // Never let a push problem fail the like/comment/rating itself.
+    }
   }
 
   async findForUser(userId: string, limit = 30) {

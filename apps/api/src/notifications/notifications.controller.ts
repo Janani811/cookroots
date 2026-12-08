@@ -1,12 +1,45 @@
-import { Controller, Get, Param, Patch, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
 import { CurrentUser } from '../common/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { PushTokenDto } from './dto/push-token.dto';
 import { NotificationsService } from './notifications.service';
+import { PushService } from './push.service';
 
 @Controller('notifications')
 @UseGuards(JwtAuthGuard)
 export class NotificationsController {
-  constructor(private readonly notificationsService: NotificationsService) {}
+  constructor(
+    private readonly notificationsService: NotificationsService,
+    private readonly pushService: PushService,
+  ) {}
+
+  /** The app registers its Expo push token after sign-in (and on each launch). */
+  @Post('push-tokens')
+  registerPushToken(@Body() dto: PushTokenDto, @CurrentUser() userId: string) {
+    return this.pushService.register(
+      userId,
+      dto.token,
+      dto.platform ?? 'android',
+    );
+  }
+
+  /** Called on sign-out so the device stops receiving this user's notifications. */
+  @Delete('push-tokens')
+  unregisterPushToken(
+    @Body() dto: PushTokenDto,
+    @CurrentUser() userId: string,
+  ) {
+    return this.pushService.unregister(userId, dto.token);
+  }
 
   @Get()
   findForUser(@CurrentUser() userId: string) {

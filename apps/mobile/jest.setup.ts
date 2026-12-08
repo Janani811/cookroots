@@ -2,6 +2,9 @@
  * Test environment for the mobile app (jest-expo preset).
  * Native-only modules are replaced with their official mocks or no-ops.
  */
+// The API client requires a base URL at import time; tests never reach it.
+process.env.EXPO_PUBLIC_API_URL ??= "http://api.test/api";
+
 import mockSafeAreaContext from "react-native-safe-area-context/jest/mock";
 
 jest.mock("react-native-safe-area-context", () => mockSafeAreaContext);

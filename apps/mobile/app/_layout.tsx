@@ -5,6 +5,7 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { PushNotifications } from "@/components/PushNotifications";
 import { StatusView } from "@/components/StatusView";
 import "@/components/ui/animated";
 import { AuthProvider } from "@/lib/auth-context";
@@ -100,6 +101,7 @@ export default function RootLayout() {
             <CreateRecipeProvider>
               <ToastProvider>
                 <ThemedStack />
+                <PushNotifications />
               </ToastProvider>
             </CreateRecipeProvider>
           </SavedProvider>

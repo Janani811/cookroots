@@ -1,5 +1,6 @@
 import { createContext, ReactNode, useContext, useEffect, useState } from "react";
 import { api, clearToken, getToken, setToken } from "./api";
+import { disablePushForThisDevice } from "./push";
 import type { User } from "./types";
 
 interface AuthContextValue {
@@ -55,6 +56,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function logout() {
+    // Stop pushes to this device while the session can still authorise it.
+    await disablePushForThisDevice();
     // Revoke the session server-side first (needs the token), but never let a
     // network failure keep the user signed in on this device.
     await api.logout().catch(() => {});

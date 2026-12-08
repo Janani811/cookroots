@@ -3,6 +3,7 @@ import { useCallback, useState } from "react";
 import { Alert, Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { AuthGate } from "@/components/AuthGate";
 import { AppearanceSelector, Panel, SectionTitle, Stat, ToolCard } from "@/components/profile/ProfileParts";
+import { PushPreference } from "@/components/profile/PushPreference";
 import { LinkChip } from "@/components/ProfileHeader";
 import { RecipeCard } from "@/components/recipe/RecipeCard";
 import { RecipeTileSkeleton } from "@/components/Skeletons";
@@ -337,6 +338,8 @@ export default function ProfileScreen() {
           </View>
         </View>
         <AppearanceSelector value={preference} onChange={setTheme} />
+        <View className="my-4 h-px bg-line" />
+        <PushPreference />
       </Panel>
 
       {/* ── Account ───────────────────────────────────── */}
