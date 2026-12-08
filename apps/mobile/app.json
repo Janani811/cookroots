@@ -82,6 +82,21 @@
     },
     "web": {
       "favicon": "./assets/brand/logo.png"
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "12a91f8d-efdd-447c-be63-b1f212764ab1"
+      }
+    },
+    "owner": "janani2411",
+    "updates": {
+      "url": "https://u.expo.dev/12a91f8d-efdd-447c-be63-b1f212764ab1",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
+    "runtimeVersion": {
+      "policy": "fingerprint"
     }
   }
 }
