@@ -46,7 +46,7 @@
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
       ],
-      "package": "com.sachinelavarasan.cookroots",
+      "package": "com.cookroots.app",
       "intentFilters": [
         {
           "action": "VIEW",
