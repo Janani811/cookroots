@@ -116,7 +116,9 @@ npm run update:preview -- --message "Fix code step layout"
 
 Installed builds check for an update on each launch, download it in the background and run it on the next launch.
 
-A build only accepts updates made for its own native code (`runtimeVersion: { policy: "fingerprint" }`). After a native change, make a new build; older builds keep running their last compatible update.
+A build only accepts updates published for the same app version (`runtimeVersion: { policy: "appVersion" }`, so `version` in `app.json`).
+
+**Rule:** after any native change (adding a native package, editing plugins or permissions in `app.json`, upgrading Expo), bump `version` in `app.json` and make a new build. Updates published afterwards then go only to builds with the new version; older builds keep their last compatible update. JavaScript-only changes keep the same version and ship with `npm run update:*`.
 
 ## 8. App links
 
