@@ -1,5 +1,6 @@
 import { router } from "expo-router";
-import { Alert, Image, Pressable, ScrollView, View } from "react-native";
+import { Alert, Pressable, ScrollView, View } from "react-native";
+import { Photo } from "@/components/ui/Photo";
 import { Avatar } from "@/components/ui/Avatar";
 import { Icon } from "@/components/ui/Icon";
 import { PressableScale } from "@/components/ui/PressableScale";
@@ -7,7 +8,6 @@ import { SectionHeader } from "@/components/ui/SectionHeader";
 import { Text } from "@/components/ui/Text";
 import type { TriedPost } from "@/lib/api";
 import { formatRelative } from "@/lib/format";
-import { sizedImage } from "@/lib/images";
 
 /** "Cooked by the community" strip: photos and notes from people who made it. */
 export function TriedGallery({
@@ -68,7 +68,7 @@ export function TriedGallery({
           return (
             <View key={post.id} className="w-56 overflow-hidden rounded-card bg-surface">
               {post.imageUrl ? (
-                <Image source={{ uri: sizedImage(post.imageUrl, "gallery") }} className="h-40 w-full bg-sunken" resizeMode="cover" />
+                <Photo uri={post.imageUrl} preset="gallery" className="h-40 w-full" />
               ) : (
                 <View className="h-20 items-center justify-center bg-primary-soft">
                   <Icon name="restaurant-outline" size={26} color="primary" />

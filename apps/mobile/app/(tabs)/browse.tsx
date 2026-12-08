@@ -16,7 +16,7 @@ import { Text } from "@/components/ui/Text";
 import { api } from "@/lib/api";
 import { categoriesFromStats, discoveryCategories, type Category } from "@/lib/categories";
 import { cn } from "@/lib/cn";
-import { capitalize, DIFFICULTY_LABEL } from "@/lib/format";
+import { capitalize, DIFFICULTY_LABEL, tagLabel } from "@/lib/format";
 import { haptics } from "@/lib/haptics";
 import { useColors } from "@/lib/theme-context";
 import type { Difficulty, RecipeSummary } from "@/lib/types";
@@ -203,7 +203,7 @@ export default function ExploreScreen() {
 
   /** The active filters in words, for the results heading. */
   const summary = [
-    filters.tag ? capitalize(filters.tag) : null,
+    filters.tag ? tagLabel(filters.tag) : null,
     filters.diet ? capitalize(filters.diet) : null,
     filters.quick ? `Under ${QUICK_MINUTES} min` : null,
     filters.difficulty ? DIFFICULTY_LABEL[filters.difficulty] : null,
@@ -233,7 +233,7 @@ export default function ExploreScreen() {
       >
         <Chip size="sm" label="All" active={!anyFilter} onPress={() => setFilter(NO_FILTERS)} />
         {/* A tag picked from a category card shows here so it can be removed. */}
-        {!tagIsChip ? <Chip size="sm" icon="pricetag-outline" label={capitalize(filters.tag)} active onRemove={() => setFilter({ tag: "" })} onPress={() => setFilter({ tag: "" })} /> : null}
+        {!tagIsChip ? <Chip size="sm" icon="pricetag-outline" label={tagLabel(filters.tag)} active onRemove={() => setFilter({ tag: "" })} onPress={() => setFilter({ tag: "" })} /> : null}
         {(["easy", "medium", "hard"] as Difficulty[]).map((d) => (
           <Chip
             key={d}
@@ -255,7 +255,7 @@ export default function ExploreScreen() {
         ))}
         <Chip size="sm" icon="flash-outline" label="Quick meals" active={filters.quick} onPress={() => setFilter({ quick: !filters.quick })} />
         {chipCuisines.map((c) => (
-          <Chip key={c.tag} size="sm" label={capitalize(c.tag)} active={filters.tag === c.tag} onPress={() => pickTag(c.tag)} />
+          <Chip key={c.tag} size="sm" label={tagLabel(c.tag)} active={filters.tag === c.tag} onPress={() => pickTag(c.tag)} />
         ))}
       </ScrollView>
     </View>

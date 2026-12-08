@@ -11,6 +11,7 @@ import {
   and,
   emailVerificationTokens,
   eq,
+  loginCodes,
   passwordResetTokens,
   sessions,
   users,
@@ -20,8 +21,23 @@ import * as bcrypt from 'bcryptjs';
 import { randomBytes, createHash, randomUUID } from 'crypto';
 import { DATABASE } from '../db/database.constants';
 import { EmailService } from '../email/email.service';
+import {
+  LOGIN_CODE_MAX_ATTEMPTS,
+  LOGIN_CODE_RESEND_MS,
+  LOGIN_CODE_TTL_MS,
+  generateLoginCode,
+  hashLoginCode,
+  loginCodeMatches,
+  normalizeEmail,
+} from './login-code';
 import type { Database } from '@repo/db';
-import type { LoginDto, SignupDto, UpdateProfileDto } from './dto/auth.dto';
+import type {
+  LoginDto,
+  RequestCodeDto,
+  SignupDto,
+  UpdateProfileDto,
+  VerifyCodeDto,
+} from './dto/auth.dto';
 
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
 const VERIFY_TOKEN_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
@@ -123,7 +139,7 @@ export class AuthService {
       name,
       verifyUrl,
     );
-    return sent ? {} : { devVerifyUrl: verifyUrl };
+    return sent || !this.isDev() ? {} : { devVerifyUrl: verifyUrl };
   }
 
   async verifyEmail(token: string): Promise<{ message: string }> {
@@ -199,7 +215,7 @@ export class AuthService {
     const [user] = await this.db
       .select()
       .from(users)
-      .where(eq(users.email, dto.email))
+      .where(sql`lower(${users.email}) = ${normalizeEmail(dto.email)}`)
       .limit(1);
 
     if (!user?.passwordHash) {
@@ -211,6 +227,11 @@ export class AuthService {
       throw new UnauthorizedException('Invalid email or password');
     }
 
+    return this.sessionFor(user);
+  }
+
+  /** The user payload + a new session token, as login/signup/code sign-in return it. */
+  private async sessionFor(user: typeof users.$inferSelect) {
     return {
       user: {
         id: user.id,
@@ -229,6 +250,183 @@ export class AuthService {
       },
       token: await this.createToken(user.id),
     };
+  }
+
+  private isDev() {
+    return this.config.get<string>('NODE_ENV') !== 'production';
+  }
+
+  private findUserByEmail(email: string) {
+    return this.db
+      .select()
+      .from(users)
+      .where(sql`lower(${users.email}) = ${email}`)
+      .limit(1)
+      .then((rows) => rows[0] ?? null);
+  }
+
+  /**
+   * Passwordless step 1: email a 6-digit code. With `name` it's a sign-up
+   * (the code will create the account); without, a sign-in. The response is
+   * the same whether or not the email has an account, so it can't be used to
+   * discover who is registered: an unknown email on sign-in gets a "no account
+   * yet" email instead of a code, and sign-up for an existing email gets a
+   * sign-in code (so it simply signs them in).
+   */
+  async requestLoginCode(dto: RequestCodeDto) {
+    const email = normalizeEmail(dto.email);
+    const expiresInMinutes = Math.round(LOGIN_CODE_TTL_MS / 60_000);
+    const response = {
+      message: 'Check your email for a 6-digit code.',
+      expiresInMinutes,
+    };
+
+    const [recent] = await this.db
+      .select({ createdAt: loginCodes.createdAt })
+      .from(loginCodes)
+      .where(and(eq(loginCodes.email, email), isNull(loginCodes.usedAt)))
+      .orderBy(sql`${loginCodes.createdAt} desc`)
+      .limit(1);
+    if (
+      recent &&
+      Date.now() - recent.createdAt.getTime() < LOGIN_CODE_RESEND_MS
+    ) {
+      throw new BadRequestException(
+        'A code was just sent. Wait a few seconds before asking for another.',
+      );
+    }
+
+    const user = await this.findUserByEmail(email);
+    const name = dto.name?.trim();
+
+    if (!user && !name) {
+      const webUrl = this.config.get<string>(
+        'WEB_URL',
+        'http://localhost:3000',
+      );
+      await this.emailService.sendNoAccountEmail(email, `${webUrl}/signup`);
+      return response;
+    }
+
+    // A new code replaces any earlier unused one.
+    await this.db
+      .update(loginCodes)
+      .set({ usedAt: new Date() })
+      .where(and(eq(loginCodes.email, email), isNull(loginCodes.usedAt)));
+
+    const code = generateLoginCode();
+    await this.db.insert(loginCodes).values({
+      email,
+      codeHash: hashLoginCode(code, email, this.codeSecret()),
+      name: user ? null : name,
+      expiresAt: new Date(Date.now() + LOGIN_CODE_TTL_MS),
+    });
+
+    const { sent } = await this.emailService.sendLoginCodeEmail(email, code, {
+      newAccount: !user,
+      expiresInMinutes,
+    });
+    // Local dev without SMTP: return the code so the flow can be tested. Never in production.
+    return !sent && this.isDev() ? { ...response, devCode: code } : response;
+  }
+
+  /**
+   * Passwordless step 2: exchange the emailed code for a session. Creates the
+   * account for a sign-up code. A correct code also proves the user owns the
+   * email, so it marks the address verified.
+   */
+  async verifyLoginCode(dto: VerifyCodeDto) {
+    const email = normalizeEmail(dto.email);
+    const [row] = await this.db
+      .select()
+      .from(loginCodes)
+      .where(
+        and(
+          eq(loginCodes.email, email),
+          isNull(loginCodes.usedAt),
+          gt(loginCodes.expiresAt, new Date()),
+        ),
+      )
+      .orderBy(sql`${loginCodes.createdAt} desc`)
+      .limit(1);
+
+    if (!row) {
+      throw new BadRequestException(
+        'This code has expired. Ask for a new one.',
+      );
+    }
+    if (row.attempts >= LOGIN_CODE_MAX_ATTEMPTS) {
+      await this.db
+        .update(loginCodes)
+        .set({ usedAt: new Date() })
+        .where(eq(loginCodes.id, row.id));
+      throw new BadRequestException('Too many wrong codes. Ask for a new one.');
+    }
+
+    await this.db
+      .update(loginCodes)
+      .set({ attempts: sql`${loginCodes.attempts} + 1` })
+      .where(eq(loginCodes.id, row.id));
+
+    if (!loginCodeMatches(dto.code, email, row.codeHash, this.codeSecret())) {
+      const left = LOGIN_CODE_MAX_ATTEMPTS - row.attempts - 1;
+      throw new BadRequestException(
+        left > 0
+          ? `That code isn't right. ${left} ${left === 1 ? 'try' : 'tries'} left.`
+          : 'Too many wrong codes. Ask for a new one.',
+      );
+    }
+
+    // Single use, even if two requests race with the same code.
+    const claimed = await this.db
+      .update(loginCodes)
+      .set({ usedAt: new Date() })
+      .where(and(eq(loginCodes.id, row.id), isNull(loginCodes.usedAt)))
+      .returning({ id: loginCodes.id });
+    if (!claimed.length) {
+      throw new BadRequestException(
+        'This code has already been used. Ask for a new one.',
+      );
+    }
+
+    let user = await this.findUserByEmail(email);
+    if (!user) {
+      if (!row.name) {
+        throw new BadRequestException(
+          'There is no CookRoots account for this email yet.',
+        );
+      }
+      try {
+        [user] = await this.db
+          .insert(users)
+          .values({
+            name: row.name,
+            email,
+            role: 'creator',
+            emailVerifiedAt: new Date(),
+          })
+          .returning();
+      } catch {
+        // Created by a parallel request in the meantime: sign into that account.
+        user = await this.findUserByEmail(email);
+        if (!user)
+          throw new ConflictException(
+            'Could not create the account. Please try again.',
+          );
+      }
+    } else if (!user.emailVerifiedAt) {
+      [user] = await this.db
+        .update(users)
+        .set({ emailVerifiedAt: new Date() })
+        .where(eq(users.id, user.id))
+        .returning();
+    }
+
+    return this.sessionFor(user);
+  }
+
+  private codeSecret() {
+    return this.config.getOrThrow<string>('JWT_SECRET');
   }
 
   /**
@@ -392,12 +590,17 @@ export class AuthService {
     return user;
   }
 
-  async forgotPassword(
-    email: string,
-  ): Promise<{ message: string; devResetUrl?: string }> {
+  async forgotPassword(email: string): Promise<{
+    message: string;
+    expiresInMinutes: number;
+    devResetUrl?: string;
+  }> {
+    // Same shape for every email (registered or not); the expiry is the policy,
+    // not a hint about the account, so clients can show it without leaking anything.
     const genericResponse = {
       message:
         'If that email is registered, a password reset link has been sent.',
+      expiresInMinutes: Math.round(RESET_TOKEN_TTL_MS / 60_000),
     };
 
     const [user] = await this.db
@@ -428,7 +631,9 @@ export class AuthService {
       resetUrl,
     );
 
-    return sent
+    // Never hand the link back in production, even if sending failed: anyone
+    // could otherwise reset any account while email is down.
+    return sent || !this.isDev()
       ? genericResponse
       : { ...genericResponse, devResetUrl: resetUrl };
   }

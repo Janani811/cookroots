@@ -1,8 +1,10 @@
-import { Image, View } from "react-native";
+import { useState } from "react";
+import { View } from "react-native";
+import { Photo } from "@/components/ui/Photo";
 import { Icon } from "@/components/ui/Icon";
 import { cn } from "@/lib/cn";
 import { hashString } from "@/lib/format";
-import { sizedImage, type ImagePreset } from "@/lib/images";
+import type { ImagePreset } from "@/lib/images";
 
 const TONES: { box: string; dot: string; icon: "primary" | "secondary" | "onAccent" | "inkSoft" }[] = [
   { box: "bg-primary-soft", dot: "bg-surface", icon: "primary" },
@@ -33,16 +35,10 @@ export function RecipeImage({
   /** "sage" always uses the calm sage fallback; "varied" picks a tone per recipe. */
   fallback?: "varied" | "sage";
 }) {
-  if (imageUrl) {
-    return (
-      <Image
-        source={{ uri: sizedImage(imageUrl, preset) }}
-        className={cn("bg-sunken", className)}
-        resizeMode="cover"
-        accessibilityIgnoresInvertColors
-        accessible={false}
-      />
-    );
+  // A photo that fails to load (deleted, offline) falls back to the tonal tile.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  if (imageUrl && failedUrl !== imageUrl) {
+    return <Photo uri={imageUrl} preset={preset} className={className} onError={() => setFailedUrl(imageUrl)} />;
   }
   const tone = fallback === "sage" ? TONES[0] : TONES[hashString(id) % TONES.length];
   const icon = Math.round(Math.min(30, Math.max(16, initialSize * 0.45)));

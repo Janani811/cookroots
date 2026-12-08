@@ -82,7 +82,7 @@ export default function ProfileScreen() {
     if (!user?.id) return;
     await Promise.all([
       api
-        .getRecipes({ createdBy: user.id, limit: 200 })
+        .getAllRecipes({ createdBy: user.id })
         .then((data) => setRecipes(Array.isArray(data) ? data : []))
         .catch(() => setRecipes((prev) => prev ?? [])),
       api

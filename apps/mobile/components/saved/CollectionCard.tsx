@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
-import { Image, View } from "react-native";
+import { View } from "react-native";
+import { Photo } from "@/components/ui/Photo";
 import { Icon } from "@/components/ui/Icon";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { Text } from "@/components/ui/Text";
 import { cn } from "@/lib/cn";
-import { sizedImage } from "@/lib/images";
 
 export const COLLECTION_CARD_WIDTH = 124;
 const ART_HEIGHT = 96;
@@ -58,12 +58,11 @@ export function AllSavedCard({ count, covers, active, onPress }: { count: number
         {covers.length ? (
           <View className="absolute bottom-2.5 right-2.5 flex-row">
             {covers.slice(0, 3).map((uri, i) => (
-              <Image
+              <Photo
                 key={uri}
-                source={{ uri: sizedImage(uri, "avatar") }}
+                uri={uri}
+                preset="avatar"
                 className={cn("h-9 w-9 rounded-lg border-2 border-forest bg-forest-deep", i > 0 && "-ml-3")}
-                resizeMode="cover"
-                accessible={false}
               />
             ))}
           </View>
@@ -107,7 +106,7 @@ export function CollectionCard({
     >
       <Frame active={active} className="bg-primary-soft">
         {cover ? (
-          <Image source={{ uri: sizedImage(cover, "gallery") }} className="h-full w-full bg-sunken" resizeMode="cover" accessible={false} />
+          <Photo uri={cover} preset="gallery" className="h-full w-full" />
         ) : (
           <View className="flex-1 items-center justify-center">
             <View className="h-9 w-9 items-center justify-center rounded-full bg-surface/80">

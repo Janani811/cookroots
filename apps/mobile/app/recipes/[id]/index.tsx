@@ -1,7 +1,7 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, Image, Modal as RNModal, Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Modal as RNModal, Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
 import {
   Extrapolation,
   FadeIn,
@@ -40,6 +40,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/IconButton";
+import { Photo } from "@/components/ui/Photo";
 import { Input } from "@/components/ui/Input";
 import { Sheet } from "@/components/ui/Modal";
 import { SectionHeader } from "@/components/ui/SectionHeader";
@@ -47,7 +48,6 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { StarRating } from "@/components/ui/StarRating";
 import { Text } from "@/components/ui/Text";
 import { cn } from "@/lib/cn";
-import { sizedImage } from "@/lib/images";
 import { capitalize, formatCount, formatMinutes } from "@/lib/format";
 import { useRecipeDetail } from "@/lib/hooks/use-recipe-detail";
 import { useFocusedStatusBar } from "@/lib/hooks/use-status-bar";
@@ -534,11 +534,14 @@ export default function RecipeDetailScreen() {
             accessibilityRole="button"
             accessibilityLabel="Close photo"
           >
-            <Image
-              source={{ uri: sizedImage(recipe.imageUrl, "hero") }}
+            <Photo
+              uri={recipe.imageUrl}
+              preset="hero"
+              contentFit="contain"
+              className="bg-transparent"
               style={{ width: "100%", height: "80%" }}
-              resizeMode="contain"
               accessibilityLabel={`Photo of ${display.title}`}
+              priority="high"
             />
             <View className="absolute right-4" style={{ top: insets.top + 8 }}>
               <IconButton icon="close" variant="overlay" onPress={() => setPhotoOpen(false)} accessibilityLabel="Close photo" />

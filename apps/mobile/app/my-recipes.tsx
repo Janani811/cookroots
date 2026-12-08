@@ -1,6 +1,15 @@
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useMemo, useState } from "react";
-import { ActionSheetIOS, Alert, Platform, RefreshControl, ScrollView, View } from "react-native";
+import { useCallback, useMemo, useState, type ReactElement } from "react";
+import {
+  ActionSheetIOS,
+  Alert,
+  FlatList,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AuthGate } from "@/components/AuthGate";
 import { RecipeCard } from "@/components/recipe/RecipeCard";
 import { RecipeListSkeleton } from "@/components/Skeletons";
@@ -8,7 +17,6 @@ import { StatusView } from "@/components/StatusView";
 import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
 import { Icon, type IconName } from "@/components/ui/Icon";
-import { ScreenContainer } from "@/components/ui/ScreenContainer";
 import { SearchBar } from "@/components/ui/SearchBar";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Text } from "@/components/ui/Text";
@@ -44,11 +52,26 @@ function matchesQuery(recipe: RecipeSummary, query: string): boolean {
   return words.every((w) => haystack.includes(w));
 }
 
-function Stat({ icon, value, label }: { icon: IconName; value: string; label: string }) {
+function Stat({
+  icon,
+  value,
+  label,
+}: {
+  icon: IconName;
+  value: string;
+  label: string;
+}) {
   return (
-    <View className="flex-1 rounded-card bg-surface p-4" accessible accessibilityLabel={`${label}: ${value}`}>
+    <View
+      className="flex-1 rounded-card bg-surface p-4"
+      accessible
+      accessibilityLabel={`${label}: ${value}`}
+    >
       <Icon name={icon} size={18} color="secondary" />
-      <Text variant="raw" className="mt-3 font-serif text-[28px] leading-[32px]">
+      <Text
+        variant="raw"
+        className="mt-3 font-serif text-[28px] leading-[32px]"
+      >
         {value}
       </Text>
       <Text variant="caption" tone="muted">
@@ -62,13 +85,14 @@ function Stat({ icon, value, label }: { icon: IconName; value: string; label: st
 export default function MyRecipesScreen() {
   const { user } = useAuth();
   const colors = useColors();
+  const insets = useSafeAreaInsets();
   const [recipes, setRecipes] = useState<RecipeSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   // Profile → "My cooking" can open this screen on a tab (?tab=public|private).
   const params = useLocalSearchParams<{ tab?: string }>();
   const [visibilityTab, setVisibilityTab] = useState<VisibilityTab>(
-    params.tab === "public" || params.tab === "private" ? params.tab : "all"
+    params.tab === "public" || params.tab === "private" ? params.tab : "all",
   );
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState<SortOption>("newest");
@@ -76,7 +100,7 @@ export default function MyRecipesScreen() {
   const load = useCallback(async () => {
     if (!user?.id) return;
     try {
-      const data = await api.getRecipes({ createdBy: user.id, limit: 200 });
+      const data = await api.getAllRecipes({ createdBy: user.id });
       setRecipes(Array.isArray(data) ? data : []);
     } catch {
       // Keep what's on screen.
@@ -90,12 +114,14 @@ export default function MyRecipesScreen() {
   useFocusEffect(
     useCallback(() => {
       load();
-    }, [load])
+    }, [load]),
   );
 
   const stats = useMemo(() => {
     const rated = recipes.filter((r) => r.ratingsCount && r.averageRating);
-    const avg = rated.length ? rated.reduce((s, r) => s + (r.averageRating ?? 0), 0) / rated.length : null;
+    const avg = rated.length
+      ? rated.reduce((s, r) => s + (r.averageRating ?? 0), 0) / rated.length
+      : null;
     return {
       likes: recipes.reduce((sum, r) => sum + (r.likesCount || 0), 0),
       comments: recipes.reduce((sum, r) => sum + (r.commentsCount || 0), 0),
@@ -106,19 +132,31 @@ export default function MyRecipesScreen() {
   }, [recipes]);
 
   const visibilityFiltered = useMemo(
-    () => (visibilityTab === "all" ? recipes : recipes.filter((r) => (r.visibility ?? "public") === visibilityTab)),
-    [recipes, visibilityTab]
+    () =>
+      visibilityTab === "all"
+        ? recipes
+        : recipes.filter((r) => (r.visibility ?? "public") === visibilityTab),
+    [recipes, visibilityTab],
   );
 
   const filtered = useMemo(() => {
-    const matched = visibilityFiltered.filter((r) => matchesQuery(r, searchQuery));
+    const matched = visibilityFiltered.filter((r) =>
+      matchesQuery(r, searchQuery),
+    );
     if (sortBy === "newest") return matched;
     return [...matched].sort((a, b) => {
       if (sortBy === "likes") return (b.likesCount ?? 0) - (a.likesCount ?? 0);
-      if (sortBy === "rating") return (b.averageRating ?? 0) - (a.averageRating ?? 0);
+      if (sortBy === "rating")
+        return (b.averageRating ?? 0) - (a.averageRating ?? 0);
       if (sortBy === "quickest") {
-        const at = a.cookingTimeMinutes && a.cookingTimeMinutes > 0 ? a.cookingTimeMinutes : Number.MAX_SAFE_INTEGER;
-        const bt = b.cookingTimeMinutes && b.cookingTimeMinutes > 0 ? b.cookingTimeMinutes : Number.MAX_SAFE_INTEGER;
+        const at =
+          a.cookingTimeMinutes && a.cookingTimeMinutes > 0
+            ? a.cookingTimeMinutes
+            : Number.MAX_SAFE_INTEGER;
+        const bt =
+          b.cookingTimeMinutes && b.cookingTimeMinutes > 0
+            ? b.cookingTimeMinutes
+            : Number.MAX_SAFE_INTEGER;
         return at - bt;
       }
       return a.title.localeCompare(b.title);
@@ -143,8 +181,12 @@ export default function MyRecipesScreen() {
     };
     if (Platform.OS === "ios") {
       ActionSheetIOS.showActionSheetWithOptions(
-        { title: recipe.title, options: ["View", "Edit", "Cook", "Cancel"], cancelButtonIndex: 3 },
-        go
+        {
+          title: recipe.title,
+          options: ["View", "Edit", "Cook", "Cancel"],
+          cancelButtonIndex: 3,
+        },
+        go,
       );
     } else {
       Alert.alert(recipe.title, undefined, [
@@ -156,19 +198,8 @@ export default function MyRecipesScreen() {
     }
   }
 
-  return (
-    <ScreenContainer
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={() => {
-            setRefreshing(true);
-            load();
-          }}
-          tintColor={colors.primary}
-        />
-      }
-    >
+  const header = (
+    <View className="pb-6">
       <Text variant="overline" tone="secondary">
         Your kitchen
       </Text>
@@ -176,15 +207,33 @@ export default function MyRecipesScreen() {
         <Text variant="display" className="flex-1">
           My recipes
         </Text>
-        <Button size="sm" icon="add" onPress={() => router.push("/(tabs)/create")}>
+        <Button
+          size="sm"
+          icon="add"
+          onPress={() => router.push("/(tabs)/create")}
+        >
           New
         </Button>
       </View>
 
       <View className="mt-6 flex-row gap-3">
-        <Stat icon="book-outline" value={String(recipes.length)} label="Recipes" />
-        <Stat icon="heart-outline" value={formatCount(stats.likes)} label="Likes" />
-        <Stat icon={stats.rating ? "star-outline" : "chatbubble-outline"} value={stats.rating ? stats.rating.toFixed(1) : formatCount(stats.comments)} label={stats.rating ? "Avg rating" : "Comments"} />
+        <Stat
+          icon="book-outline"
+          value={String(recipes.length)}
+          label="Recipes"
+        />
+        <Stat
+          icon="heart-outline"
+          value={formatCount(stats.likes)}
+          label="Likes"
+        />
+        <Stat
+          icon={stats.rating ? "star-outline" : "chatbubble-outline"}
+          value={
+            stats.rating ? stats.rating.toFixed(1) : formatCount(stats.comments)
+          }
+          label={stats.rating ? "Avg rating" : "Comments"}
+        />
       </View>
 
       {recipes.length > 0 ? (
@@ -228,50 +277,107 @@ export default function MyRecipesScreen() {
           </ScrollView>
         </View>
       ) : null}
+    </View>
+  );
 
-      <View className="mt-6">
-        {loading ? (
-          <RecipeListSkeleton count={4} />
-        ) : recipes.length === 0 ? (
-          <StatusView
-            compact
-            icon="leaf-outline"
-            title="Your first recipe is waiting"
-            description="That dish everyone asks you to make? Start there."
-            actions={[{ label: "Create a recipe", icon: "add", onPress: () => router.push("/(tabs)/create") }]}
-          />
-        ) : visibilityFiltered.length === 0 ? (
-          <StatusView
-            compact
-            icon={visibilityTab === "private" ? "lock-closed-outline" : "earth-outline"}
-            title={`No ${visibilityTab} recipes`}
-            description={visibilityTab === "private" ? "Make a recipe private from Edit to keep it just for you." : "Publish a recipe to share it with everyone."}
-          />
-        ) : filtered.length === 0 ? (
-          <StatusView
-            compact
-            icon="search-outline"
-            title="No matching recipes"
-            description="Try a different search term."
-            actions={[{ label: "Clear search", variant: "outline", onPress: () => setSearchQuery("") }]}
-          />
-        ) : (
-          <View className="gap-5">
-            {filtered.map((recipe) => (
-              <RecipeCard
-                key={recipe.id}
-                variant="row"
-                recipe={recipe}
-                onPress={() => router.push(`/recipes/${recipe.id}`)}
-                onLongPress={() => openActions(recipe)}
-              />
-            ))}
-            <Text variant="caption" tone="muted" className="text-center">
-              Long-press a recipe for quick actions.
-            </Text>
-          </View>
-        )}
-      </View>
-    </ScreenContainer>
+  let empty: ReactElement;
+  if (loading) {
+    empty = <RecipeListSkeleton count={4} />;
+  } else if (recipes.length === 0) {
+    empty = (
+      <StatusView
+        compact
+        icon="leaf-outline"
+        title="Your first recipe is waiting"
+        description="That dish everyone asks you to make? Start there."
+        actions={[
+          {
+            label: "Create a recipe",
+            icon: "add",
+            onPress: () => router.push("/(tabs)/create"),
+          },
+        ]}
+      />
+    );
+  } else if (visibilityFiltered.length === 0) {
+    empty = (
+      <StatusView
+        compact
+        icon={
+          visibilityTab === "private" ? "lock-closed-outline" : "earth-outline"
+        }
+        title={`No ${visibilityTab} recipes`}
+        description={
+          visibilityTab === "private"
+            ? "Make a recipe private from Edit to keep it just for you."
+            : "Publish a recipe to share it with everyone."
+        }
+      />
+    );
+  } else {
+    empty = (
+      <StatusView
+        compact
+        icon="search-outline"
+        title="No matching recipes"
+        description="Try a different search term."
+        actions={[
+          {
+            label: "Clear search",
+            variant: "outline",
+            onPress: () => setSearchQuery(""),
+          },
+        ]}
+      />
+    );
+  }
+
+  // Virtualised: only the rows near the screen are rendered, however many recipes a cook has.
+  return (
+    <FlatList
+      className="flex-1 bg-background"
+      data={loading ? [] : filtered}
+      keyExtractor={(r) => r.id}
+      renderItem={({ item }) => (
+        <RecipeCard
+          variant="row"
+          recipe={item}
+          onPress={() => router.push(`/recipes/${item.id}`)}
+          onLongPress={() => openActions(item)}
+        />
+      )}
+      ItemSeparatorComponent={() => <View style={{ height: 20 }} />}
+      ListHeaderComponent={header}
+      ListEmptyComponent={empty}
+      ListFooterComponent={
+        !loading && filtered.length > 0 ? (
+          <Text variant="caption" tone="muted" className="mt-6 text-center">
+            Long-press a recipe for quick actions.
+          </Text>
+        ) : null
+      }
+      contentContainerStyle={{
+        paddingTop: 16,
+        paddingBottom: insets.bottom + 24,
+        paddingHorizontal: 20,
+      }}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+      showsVerticalScrollIndicator={false}
+      initialNumToRender={10}
+      windowSize={9}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => {
+            setRefreshing(true);
+            load();
+          }}
+          tintColor={colors.primary}
+          colors={[colors.primary]}
+          progressBackgroundColor={colors.surface}
+        />
+      }
+    />
   );
 }

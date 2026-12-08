@@ -3,6 +3,10 @@ import { ConfigService } from '@nestjs/config';
 import { createTransport, Transporter } from 'nodemailer';
 import { buildPasswordResetEmail } from './templates/password-reset.template';
 import { buildVerifyEmail } from './templates/verify-email.template';
+import {
+  buildLoginCodeEmail,
+  buildNoAccountEmail,
+} from './templates/login-code.template';
 
 type EmailContent = { subject: string; html: string; text: string };
 
@@ -52,6 +56,29 @@ export class EmailService {
       buildVerifyEmail(verifyUrl, name),
       'verification',
       verifyUrl,
+    );
+  }
+
+  /** The code itself is never logged; in local dev the API returns it instead. */
+  sendLoginCodeEmail(
+    to: string,
+    code: string,
+    opts: { newAccount: boolean; expiresInMinutes: number },
+  ) {
+    return this.send(
+      to,
+      buildLoginCodeEmail(code, opts),
+      'sign-in code',
+      '(code withheld from logs)',
+    );
+  }
+
+  sendNoAccountEmail(to: string, signupUrl: string) {
+    return this.send(
+      to,
+      buildNoAccountEmail(signupUrl),
+      'no-account notice',
+      signupUrl,
     );
   }
 

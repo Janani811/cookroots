@@ -32,6 +32,17 @@ export function capitalize(s: string) {
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 }
 
+/**
+ * Display form of a tag. Tags are stored lowercase ("south indian"); shown in
+ * title case ("South Indian"). Scripts without case (Tamil…) are unchanged.
+ */
+export function tagLabel(tag: string) {
+  return tag
+    .split(" ")
+    .map((word) => capitalize(word))
+    .join(" ");
+}
+
 /** "just now", "5m", "3h", "2d", then "26 Aug" (adds the year if not this year). */
 export function formatRelative(iso: string): string {
   const date = new Date(iso);

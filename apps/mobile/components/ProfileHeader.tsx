@@ -1,7 +1,8 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
-import { Image, Linking, Pressable, StyleSheet, View } from "react-native";
+import { Linking, Pressable, StyleSheet, View } from "react-native";
+import { Photo } from "@/components/ui/Photo";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
@@ -9,7 +10,6 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/IconButton";
 import { Text } from "@/components/ui/Text";
 import { cn } from "@/lib/cn";
-import { sizedImage } from "@/lib/images";
 import type { PublicUser } from "@/lib/types";
 
 export type ProfileStat = { label: string; value: string };
@@ -59,12 +59,7 @@ export function ProfileHeader({
       <View style={{ height: (coverImageUrl ? 176 : 132) + insets.top }} className="overflow-hidden bg-forest">
         {coverImageUrl ? (
           <>
-            <Image
-              source={{ uri: sizedImage(coverImageUrl, "hero") }}
-              style={StyleSheet.absoluteFill}
-              resizeMode="cover"
-              accessible={false}
-            />
+            <Photo uri={coverImageUrl} preset="hero" style={StyleSheet.absoluteFill} priority="high" />
             <LinearGradient
               colors={["rgba(14,25,18,0.55)", "rgba(21,37,28,0.35)", "rgba(21,37,28,0.75)"]}
               locations={[0, 0.45, 1]}

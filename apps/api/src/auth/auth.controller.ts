@@ -19,14 +19,17 @@ import {
   AUTH_COOKIE_MAX_AGE_MS,
   AUTH_COOKIE_NAME,
   extractToken,
+  isMobileClient,
 } from './auth.constants';
 import {
   ForgotPasswordDto,
   LoginDto,
+  RequestCodeDto,
   ResetPasswordDto,
   SignupDto,
   UpdateProfileDto,
   UserIdParamDto,
+  VerifyCodeDto,
   VerifyEmailDto,
 } from './dto/auth.dto';
 
@@ -48,24 +51,57 @@ export class AuthController {
     });
   }
 
+  /**
+   * Hands a new session to the client: mobile gets the token in the body (for
+   * its Bearer header), the web app gets only the httpOnly cookie.
+   */
+  private issueSession<T extends { token: string }>(
+    req: Request,
+    res: Response,
+    result: T,
+  ) {
+    if (isMobileClient(req)) return result;
+    const { token, ...withoutToken } = result;
+    this.setAuthCookie(res, token);
+    return withoutToken;
+  }
+
   @Post('signup')
   async signup(
     @Body() dto: SignupDto,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const result = await this.authService.signup(dto);
-    this.setAuthCookie(res, result.token);
-    return result;
+    return this.issueSession(req, res, await this.authService.signup(dto));
   }
 
   @Post('login')
   async login(
     @Body() dto: LoginDto,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const result = await this.authService.login(dto);
-    this.setAuthCookie(res, result.token);
-    return result;
+    return this.issueSession(req, res, await this.authService.login(dto));
+  }
+
+  /** Passwordless sign-in / sign-up, step 1: email a 6-digit code. */
+  @Post('code/request')
+  requestCode(@Body() dto: RequestCodeDto) {
+    return this.authService.requestLoginCode(dto);
+  }
+
+  /** Step 2: exchange the code for a session (creates the account on sign-up). */
+  @Post('code/verify')
+  async verifyCode(
+    @Body() dto: VerifyCodeDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return this.issueSession(
+      req,
+      res,
+      await this.authService.verifyLoginCode(dto),
+    );
   }
 
   @Post('logout')

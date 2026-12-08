@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import { useEffect, useRef, type ReactNode } from "react";
 import {
+  BackHandler,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
@@ -76,12 +77,25 @@ function useScrollFocusedIntoView() {
   };
 }
 
-/** Back control, shown only when there is somewhere to go back to. */
-function BackButton() {
-  if (!router.canGoBack()) return null;
+/**
+ * Back control. Default: shown only when there is somewhere to go back to.
+ * With `onBack` (an in-screen step, e.g. code → email) it is always shown and
+ * Android's back button does the same thing.
+ */
+function BackButton({ onBack }: { onBack?: () => void }) {
+  useEffect(() => {
+    if (!onBack) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      onBack();
+      return true;
+    });
+    return () => sub.remove();
+  }, [onBack]);
+
+  if (!onBack && !router.canGoBack()) return null;
   return (
     <Pressable
-      onPress={() => router.back()}
+      onPress={onBack ?? (() => router.back())}
       accessibilityRole="button"
       accessibilityLabel="Go back"
       hitSlop={4}
@@ -105,6 +119,7 @@ export function AuthShell({
   footer,
   stateKey,
   showBack = true,
+  onBack,
 }: {
   title: string;
   subtitle?: ReactNode;
@@ -112,6 +127,8 @@ export function AuthShell({
   footer?: ReactNode;
   stateKey?: string;
   showBack?: boolean;
+  /** Replaces the default back (router.back) for in-screen steps. */
+  onBack?: () => void;
 }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -139,7 +156,7 @@ export function AuthShell({
         <View ref={contentRef} className="flex-1">
           {/* Header */}
           <View className="min-h-[44px] flex-row items-center">
-            {showBack ? <BackButton /> : null}
+            {showBack ? <BackButton onBack={onBack} /> : null}
           </View>
           <AnimatedView entering={FadeIn.duration(320)} className="mt-3">
             <BrandMark size={32} compact />

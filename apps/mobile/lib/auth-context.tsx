@@ -6,6 +6,8 @@ interface AuthContextValue {
   user: User | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
+  /** Passwordless: sign in (or finish sign-up) with the emailed 6-digit code. */
+  signInWithCode: (email: string, code: string) => Promise<void>;
   signup: (name: string, email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: (user: User) => void;
@@ -40,6 +42,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(result.user);
   }
 
+  async function signInWithCode(email: string, code: string) {
+    const result = await api.verifyLoginCode(email, code);
+    await setToken(result.token);
+    setUser(result.user);
+  }
+
   async function signup(name: string, email: string, password: string) {
     const result = await api.signup(name, email, password);
     await setToken(result.token);
@@ -55,7 +63,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, signup, logout, refreshUser: setUser }}>
+    <AuthContext.Provider value={{ user, loading, login, signInWithCode, signup, logout, refreshUser: setUser }}>
       {children}
     </AuthContext.Provider>
   );

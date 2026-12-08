@@ -7,11 +7,13 @@
     "@expo-google-fonts/manrope": "^0.4.3",
     "@expo/vector-icons": "^15.1.1",
     "@react-native-async-storage/async-storage": "2.2.0",
+    "@types/jest": "29.5.14",
     "expo": "^57.0.17",
     "expo-audio": "~57.0.5",
     "expo-constants": "~57.0.25",
     "expo-font": "~57.0.4",
     "expo-haptics": "~57.0.3",
+    "expo-image": "~57.0.5",
     "expo-image-picker": "~57.0.22",
     "expo-keep-awake": "~57.0.2",
     "expo-linear-gradient": "~57.0.2",
@@ -34,8 +36,11 @@
     "tailwindcss": "^3.4.19"
   },
   "devDependencies": {
+    "@testing-library/react-native": "^14.1.1",
     "@types/react": "~19.2.2",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "jest": "~29.7.0",
+    "jest-expo": "~57.0.6"
   },
   "scripts": {
     "dev": "expo start",
@@ -45,7 +50,25 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "tsc --noEmit",
-    "check-types": "tsc --noEmit"
+    "check-types": "tsc --noEmit",
+    "test": "jest"
   },
-  "private": true
+  "private": true,
+  "jest": {
+    "preset": "jest-expo",
+    "setupFiles": [
+      "<rootDir>/jest.setup.ts"
+    ],
+    "testPathIgnorePatterns": [
+      "/node_modules/",
+      "/.expo/"
+    ],
+    "resolver": "react-native-worklets/jest/resolver",
+    "transform": {
+      "^.+\\.mjs$": "babel-jest"
+    },
+    "transformIgnorePatterns": [
+      "node_modules/(?!((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|react-native-svg|lucide-react-native|nativewind|react-native-css-interop)"
+    ]
+  }
 }

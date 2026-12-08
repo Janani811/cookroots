@@ -3,6 +3,8 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
+  MaxLength,
   MinLength,
 } from 'class-validator';
 
@@ -86,4 +88,25 @@ export class ResetPasswordDto {
   @IsString()
   @MinLength(6)
   password!: string;
+}
+
+/** Passwordless step 1. `name` present = sign-up; absent = sign-in. */
+export class RequestCodeDto {
+  @IsEmail()
+  email!: string;
+
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(80)
+  name?: string;
+}
+
+/** Passwordless step 2: the 6-digit code from the email. */
+export class VerifyCodeDto {
+  @IsEmail()
+  email!: string;
+
+  @Matches(/^\d{6}$/, { message: 'Enter the 6-digit code from the email' })
+  code!: string;
 }

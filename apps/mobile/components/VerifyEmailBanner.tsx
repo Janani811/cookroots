@@ -26,7 +26,7 @@ function LinkAction({ label, onPress, disabled }: { label: string; onPress: () =
 /**
  * Reminder for signed-in users who haven't verified their email yet. They can
  * browse, like and save, but not post until they click the emailed link
- * (which opens the web app's /verify-email page).
+ * (which opens the app's /verify-email screen when installed, the website otherwise).
  */
 export function VerifyEmailBanner({ className }: { className?: string }) {
   const { user, refreshUser } = useAuth();

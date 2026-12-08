@@ -1,8 +1,8 @@
-import { Image, View } from "react-native";
+import { View } from "react-native";
+import { Photo } from "@/components/ui/Photo";
 import { Text } from "@/components/ui/Text";
 import { cn } from "@/lib/cn";
 import { hashString, initials } from "@/lib/format";
-import { sizedImage } from "@/lib/images";
 
 const SIZES = {
   xxs: { box: "h-5 w-5", text: "text-[9px]", preset: "avatar" },
@@ -50,7 +50,7 @@ export function Avatar({
       )}
     >
       {uri ? (
-        <Image source={{ uri: sizedImage(uri, s.preset) }} className="h-full w-full" resizeMode="cover" />
+        <Photo uri={uri} preset={s.preset} className="h-full w-full" />
       ) : (
         <Text variant="raw" className={cn("font-serif", s.text, fg)} tone="none">
           {initials(name)}

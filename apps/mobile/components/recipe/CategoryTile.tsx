@@ -6,7 +6,7 @@ import { PressableScale } from "@/components/ui/PressableScale";
 import { Text } from "@/components/ui/Text";
 import { cn } from "@/lib/cn";
 import type { Category } from "@/lib/categories";
-import { capitalize, hashString } from "@/lib/format";
+import { hashString, tagLabel } from "@/lib/format";
 
 /** Restrained tints so neighbouring cards differ without shouting. */
 const TINTS: { box: string; dot: string; icon: "primary" | "secondary" | "onAccent" }[] = [
@@ -39,7 +39,7 @@ export function CategoryCard({
   width?: number;
   className?: string;
 }) {
-  const label = capitalize(category.tag);
+  const label = tagLabel(category.tag);
   const tint = TINTS[hashString(category.tag) % TINTS.length];
   return (
     <PressableScale
@@ -86,7 +86,7 @@ export function CuisineCard({
   width?: number;
   height?: number;
 }) {
-  const label = capitalize(category.tag);
+  const label = tagLabel(category.tag);
   const photo = !!category.cover?.imageUrl;
   return (
     <PressableScale

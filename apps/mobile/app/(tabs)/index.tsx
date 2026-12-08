@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import {
   Extrapolation,
@@ -32,6 +32,7 @@ import { useAuth } from "@/lib/auth-context";
 import { categoriesFromStats, discoveryCategories, rankByEngagement } from "@/lib/categories";
 import { useCreateRecipe } from "@/lib/create-recipe-context";
 import { firstName, formatCount, greeting } from "@/lib/format";
+import { readFeedCache, writeFeedCache } from "@/lib/feed-cache";
 import { getRecentlyViewed, type RecentRecipe } from "@/lib/recently-viewed";
 import { useColors } from "@/lib/theme-context";
 import type { RecipeSummary, TagStat } from "@/lib/types";
@@ -81,6 +82,9 @@ export default function HomeScreen() {
   const [recent, setRecent] = useState<RecentRecipe[]>([]);
   // Exact catalogue-wide tag counts; null = unavailable (older API), so fall back to the feed sample.
   const [tagStats, setTagStats] = useState<TagStat[] | null>(null);
+  // True while showing the feed saved from the last visit (before / instead of fresh data).
+  const [fromCache, setFromCache] = useState(false);
+  const freshLoaded = useRef(false);
 
   const loadFeed = useCallback(async () => {
     try {
@@ -88,9 +92,14 @@ export default function HomeScreen() {
         api.getRecipes({ limit: FEED_SIZE }),
         api.getTagStats().catch(() => null),
       ]);
-      setRecipes(Array.isArray(data) ? data : []);
-      setTagStats(Array.isArray(stats) ? stats : null);
+      const fresh = Array.isArray(data) ? data : [];
+      const freshStats = Array.isArray(stats) ? stats : null;
+      setRecipes(fresh);
+      setTagStats(freshStats);
+      freshLoaded.current = true;
+      setFromCache(false);
       setLoadError(null);
+      writeFeedCache(fresh, freshStats);
     } catch (err) {
       setLoadError(isNetworkError(err) ? "network" : "other");
     }
@@ -102,15 +111,30 @@ export default function HomeScreen() {
       return;
     }
     try {
-      const mine = await api.getRecipes({ createdBy: user.id, limit: 200 });
+      const mine = await api.getAllRecipes({ createdBy: user.id });
       setMyStats({ recipes: mine.length, likes: mine.reduce((sum, r) => sum + (r.likesCount || 0), 0) });
     } catch {
       setMyStats(null);
     }
   }, [user?.id]);
 
+  // Show the last visit's feed straight away, then refresh it from the API.
   useEffect(() => {
-    loadFeed().finally(() => setLoading(false));
+    let live = true;
+    readFeedCache().then((cached) => {
+      // Fresh data won the race: nothing to do.
+      if (!live || freshLoaded.current || !cached?.recipes.length) return;
+      setRecipes(cached.recipes);
+      setTagStats(cached.tagStats);
+      setFromCache(true);
+      setLoading(false);
+    });
+    loadFeed().finally(() => {
+      if (live) setLoading(false);
+    });
+    return () => {
+      live = false;
+    };
   }, [loadFeed]);
 
   useEffect(() => {
@@ -266,6 +290,14 @@ export default function HomeScreen() {
           />
         ) : (
           <>
+            {fromCache && loadError ? (
+              <View className="mt-6 flex-row items-center gap-2 rounded-control bg-sunken px-3.5 py-2.5" accessibilityLiveRegion="polite">
+                <Icon name="cloud-offline-outline" size={15} color="muted" />
+                <Text variant="caption" tone="soft" className="flex-1">
+                  You're offline. Showing recipes from your last visit — pull down to refresh.
+                </Text>
+              </View>
+            ) : null}
             {/* D. Featured */}
             <AnimatedView entering={FadeInDown.delay(80).duration(450)} className="mt-8">
               <HeroCarousel recipes={featured} kicker="Featured" onOpen={openRecipe} />

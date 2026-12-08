@@ -49,6 +49,8 @@ async function authHeaders(): Promise<HeadersInit> {
   const token = await getToken();
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
+    // Sign-in responses then include the token for our Bearer header (the web app gets a cookie instead).
+    "X-Client-Platform": "mobile",
   };
   if (token) headers.Authorization = `Bearer ${token}`;
   return headers;
@@ -169,6 +171,22 @@ export type GroceryList = {
   items?: GroceryItem[];
 };
 
+/** Filters for GET /recipes. */
+export type RecipeQuery = {
+  search?: string;
+  difficulty?: string;
+  createdBy?: string;
+  /** Exact tag match. */
+  tag?: string;
+  /** Health badge, e.g. "vegan". */
+  badge?: HealthBadge;
+  /** At most this many minutes to cook. */
+  maxMinutes?: number;
+  page?: number;
+  /** Page size; the API accepts at most 100. */
+  limit?: number;
+};
+
 export const api = {
   // Auth
   signup(name: string, email: string, password: string) {
@@ -182,6 +200,30 @@ export const api = {
     return request<{ user: User; token: string }>("/auth/login", {
       method: "POST",
       body: JSON.stringify({ email, password }),
+    });
+  },
+
+  /** Confirms an emailed verification token (the link from the signup email). */
+  verifyEmail(token: string) {
+    return request<{ message: string }>("/auth/verify-email", {
+      method: "POST",
+      body: JSON.stringify({ token }),
+    });
+  },
+
+  /** Passwordless step 1: email a 6-digit code. Pass `name` to create an account. */
+  requestLoginCode(email: string, name?: string) {
+    return request<{ message: string; expiresInMinutes: number; devCode?: string }>("/auth/code/request", {
+      method: "POST",
+      body: JSON.stringify(name ? { email, name } : { email }),
+    });
+  },
+
+  /** Passwordless step 2: exchange the code for a session. */
+  verifyLoginCode(email: string, code: string) {
+    return request<{ user: User; token: string }>("/auth/code/verify", {
+      method: "POST",
+      body: JSON.stringify({ email, code }),
     });
   },
 
@@ -202,7 +244,8 @@ export const api = {
   },
 
   forgotPassword(email: string) {
-    return request<{ message: string; devResetUrl?: string }>("/auth/forgot-password", {
+    // expiresInMinutes: the reset link's lifetime (absent on older API versions).
+    return request<{ message: string; expiresInMinutes?: number; devResetUrl?: string }>("/auth/forgot-password", {
       method: "POST",
       body: JSON.stringify({ email }),
     });
@@ -228,19 +271,7 @@ export const api = {
   },
 
   // Recipe CRUD
-  getRecipes(params?: {
-    search?: string;
-    difficulty?: string;
-    createdBy?: string;
-    /** Exact tag match. */
-    tag?: string;
-    /** Health badge, e.g. "vegan". */
-    badge?: HealthBadge;
-    /** At most this many minutes to cook. */
-    maxMinutes?: number;
-    page?: number;
-    limit?: number;
-  }) {
+  getRecipes(params?: RecipeQuery) {
     const query = new URLSearchParams();
     if (params?.search) query.append("search", params.search);
     if (params?.difficulty) query.append("difficulty", params.difficulty);
@@ -251,6 +282,22 @@ export const api = {
     if (params?.page) query.append("page", String(params.page));
     if (params?.limit) query.append("limit", String(params.limit));
     return request<RecipeSummary[]>(`/recipes?${query}`);
+  },
+
+  /**
+   * Every recipe matching the filters, fetched page by page (the API caps a
+   * page at 100). For lists the app searches, sorts and totals on the device,
+   * such as a cook's own recipes. Stops at `maxPages` as a safety net.
+   */
+  async getAllRecipes(params: Omit<RecipeQuery, "page" | "limit">, maxPages = 20): Promise<RecipeSummary[]> {
+    const PAGE = 100;
+    const all: RecipeSummary[] = [];
+    for (let page = 1; page <= maxPages; page++) {
+      const rows = await api.getRecipes({ ...params, page, limit: PAGE });
+      all.push(...rows);
+      if (rows.length < PAGE) break;
+    }
+    return all;
   },
 
   /** Exact tag counts across the whole catalogue (discovery categories). */

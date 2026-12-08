@@ -23,7 +23,8 @@
             "backgroundColor": "#121410"
           }
         }
-      ]
+      ],
+      "expo-image"
     ],
     "experiments": {
       "typedRoutes": true
@@ -60,9 +61,22 @@
               "scheme": "https",
               "host": "cookroots.vercel.app",
               "pathPrefix": "/recipes"
+            },
+            {
+              "scheme": "https",
+              "host": "cookroots.vercel.app",
+              "pathPrefix": "/reset-password"
+            },
+            {
+              "scheme": "https",
+              "host": "cookroots.vercel.app",
+              "pathPrefix": "/verify-email"
             }
           ],
-          "category": ["BROWSABLE", "DEFAULT"]
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         }
       ]
     },

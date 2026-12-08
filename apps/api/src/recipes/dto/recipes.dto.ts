@@ -10,7 +10,8 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
+import { transformTag, transformTags } from '../tags';
 
 export class IngredientDto {
   @IsString()
@@ -65,6 +66,7 @@ export class CreateRecipeDto {
   difficulty?: 'easy' | 'medium' | 'hard';
 
   @IsOptional()
+  @Transform(transformTags)
   @IsArray()
   @IsString({ each: true })
   tags?: string[];
@@ -117,6 +119,7 @@ export class UpdateRecipeDto {
   difficulty?: 'easy' | 'medium' | 'hard';
 
   @IsOptional()
+  @Transform(transformTags)
   @IsArray()
   @IsString({ each: true })
   tags?: string[];
@@ -147,7 +150,9 @@ export class SearchRecipesDto {
   @IsString()
   search?: string;
 
+  /** Exact (normalised) tag match, so "Vegan" and "vegan" are the same filter. */
   @IsOptional()
+  @Transform(transformTag)
   @IsString()
   tag?: string;
 

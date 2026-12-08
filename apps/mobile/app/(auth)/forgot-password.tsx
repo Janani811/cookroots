@@ -18,6 +18,15 @@ import { haptics } from "@/lib/haptics";
 /** Seconds before "Resend link" is available again (the API also rate-limits). */
 const RESEND_COOLDOWN = 30;
 
+/** 60 → "1 hour", 90 → "90 minutes", 1440 → "24 hours". */
+function expiryLabel(minutes: number) {
+  if (minutes % 60 === 0) {
+    const hours = minutes / 60;
+    return `${hours} hour${hours === 1 ? "" : "s"}`;
+  }
+  return `${minutes} minute${minutes === 1 ? "" : "s"}`;
+}
+
 function backToSignIn() {
   if (router.canGoBack()) router.back();
   else router.replace("/(auth)/login");
@@ -29,6 +38,7 @@ export default function ForgotPasswordScreen() {
   const [email, setEmail] = useState(params.email ?? "");
   const [loading, setLoading] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
+  const [expiresIn, setExpiresIn] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [cooldown, setCooldown] = useState(0);
@@ -57,7 +67,8 @@ export default function ForgotPasswordScreen() {
     setLoading(true);
     setError("");
     try {
-      await api.forgotPassword(address);
+      const res = await api.forgotPassword(address);
+      setExpiresIn(typeof res.expiresInMinutes === "number" ? res.expiresInMinutes : null);
       haptics.success();
       setSentTo(address);
       setResent(isResend);
@@ -120,8 +131,8 @@ export default function ForgotPasswordScreen() {
             <Icon name="mail-unread-outline" size={20} color="primary" />
           </View>
           <Text variant="bodySm" tone="soft" className="flex-1">
-            The link is valid for 1 hour. Can't find it? Check your spam or
-            promotions folder.
+            {expiresIn ? `The link is valid for ${expiryLabel(expiresIn)}. ` : ""}
+            Can't find it? Check your spam or promotions folder.
           </Text>
         </View>
 
