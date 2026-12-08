@@ -7,5 +7,6 @@ import { UploadService } from './upload.service';
   imports: [AuthModule],
   controllers: [UploadController],
   providers: [UploadService],
+  exports: [UploadService],
 })
 export class UploadModule {}

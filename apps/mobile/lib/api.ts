@@ -227,6 +227,14 @@ export const api = {
     });
   },
 
+  /** Permanently deletes the signed-in account and all its data. */
+  deleteAccount() {
+    return request<{ deleted: boolean }>("/auth/me", {
+      method: "DELETE",
+      body: JSON.stringify({ confirm: "DELETE" }),
+    });
+  },
+
   /** Registers this device's Expo push token for the signed-in user. */
   registerPushToken(token: string) {
     return request<{ success: boolean }>("/notifications/push-tokens", {

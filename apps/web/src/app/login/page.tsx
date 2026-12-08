@@ -31,7 +31,9 @@ export default function LoginPage() {
     setLoading(true);
     try {
       await login(email, password);
-      router.push("/dashboard");
+      // Return to the page that sent the user here (e.g. /delete-account); same-site paths only.
+      const next = new URLSearchParams(window.location.search).get("next");
+      router.push(next && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard");
     } catch {
       setError(t("login.invalidCredentials"));
     } finally {

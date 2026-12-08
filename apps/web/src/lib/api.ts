@@ -138,6 +138,14 @@ export const api = {
     return request<User>("/auth/me");
   },
 
+  /** Permanently deletes the signed-in account and its data (clears the session cookie). */
+  async deleteAccount() {
+    return request<{ deleted: boolean }>("/auth/me", {
+      method: "DELETE",
+      data: { confirm: "DELETE" },
+    });
+  },
+
   async logout() {
     return request<{ message: string }>("/auth/logout", { method: "POST" });
   },

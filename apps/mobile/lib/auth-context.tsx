@@ -1,6 +1,7 @@
 import { createContext, ReactNode, useContext, useEffect, useState } from "react";
 import { api, clearToken, getToken, setToken } from "./api";
-import { disablePushForThisDevice } from "./push";
+import { disablePushForThisDevice, forgetPushToken } from "./push";
+import { clearRecentlyViewed } from "./recently-viewed";
 import type { User } from "./types";
 
 interface AuthContextValue {
@@ -11,6 +12,8 @@ interface AuthContextValue {
   signInWithCode: (email: string, code: string) => Promise<void>;
   signup: (name: string, email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  /** Permanently deletes the account on the server, then signs out locally. */
+  deleteAccount: () => Promise<void>;
   refreshUser: (user: User) => void;
 }
 
@@ -55,6 +58,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(result.user);
   }
 
+  async function deleteAccount() {
+    await api.deleteAccount();
+    // The server already removed sessions and push tokens; clear this device too.
+    await Promise.all([clearToken(), forgetPushToken(), clearRecentlyViewed()]);
+    setUser(null);
+  }
+
   async function logout() {
     // Stop pushes to this device while the session can still authorise it.
     await disablePushForThisDevice();
@@ -66,7 +76,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, signInWithCode, signup, logout, refreshUser: setUser }}>
+    <AuthContext.Provider value={{ user, loading, login, signInWithCode, signup, logout, deleteAccount, refreshUser: setUser }}>
       {children}
     </AuthContext.Provider>
   );

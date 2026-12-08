@@ -20,6 +20,7 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { useFocusedStatusBar } from "@/lib/hooks/use-status-bar";
 import { formatCount } from "@/lib/format";
+import { openPrivacyPolicy } from "@/lib/links";
 import { useSaved } from "@/lib/saved-context";
 import { useColors, useTheme } from "@/lib/theme-context";
 import type { RecipeSummary } from "@/lib/types";
@@ -347,10 +348,12 @@ export default function ProfileScreen() {
       <ListGroup className="border border-line">
         <ListRow icon="mail-outline" title="Email" subtitle={user.email} />
         <ListRow icon="person-outline" title="Edit profile" subtitle="Name, photo, bio and links" onPress={() => router.push("/edit-profile")} />
-        <ListRow icon="eye-outline" title="View public profile" subtitle="See what other cooks see" onPress={() => router.push(`/users/${user.id}`)} last />
+        <ListRow icon="eye-outline" title="View public profile" subtitle="See what other cooks see" onPress={() => router.push(`/users/${user.id}`)} />
+        <ListRow icon="shield-checkmark-outline" title="Privacy policy" subtitle="What we collect and why" onPress={openPrivacyPolicy} last />
       </ListGroup>
       <ListGroup className="mt-3 border border-line">
-        <ListRow icon="log-out-outline" title="Sign out" destructive onPress={confirmSignOut} last />
+        <ListRow icon="log-out-outline" title="Sign out" destructive onPress={confirmSignOut} />
+        <ListRow icon="trash-outline" title="Delete account" destructive onPress={() => router.push("/delete-account")} last />
       </ListGroup>
 
       <View className="mt-10 items-center opacity-80">

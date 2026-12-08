@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { AccountModule } from './account/account.module';
 import { AiModule } from './ai/ai.module';
 import { AuthModule } from './auth/auth.module';
 import { CommonModule } from './common/common.module';
@@ -19,6 +20,7 @@ import { UploadModule } from './upload/upload.module';
     CommonModule,
     DbModule,
     AuthModule,
+    AccountModule,
     RecipesModule,
     AiModule,
     SocialModule,

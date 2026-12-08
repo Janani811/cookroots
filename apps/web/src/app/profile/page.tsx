@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useEffect } from "react";
 import { sizedImage } from "@/lib/images";
 import { useRouter } from "next/navigation";
@@ -218,6 +219,14 @@ export default function ProfilePage() {
               </div>
             </div>
           )}
+        </div>
+        <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
+          <Link href="/privacy" className="underline hover:text-foreground">
+            Privacy policy
+          </Link>
+          <Link href="/delete-account" className="text-destructive underline">
+            Delete account
+          </Link>
         </div>
       </main>
     </div>

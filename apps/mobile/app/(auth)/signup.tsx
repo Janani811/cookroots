@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/Input";
 import { Text } from "@/components/ui/Text";
 import { api } from "@/lib/api";
 import { haptics } from "@/lib/haptics";
+import { openPrivacyPolicy } from "@/lib/links";
 import { useToast } from "@/lib/toast-context";
 
 /**
@@ -132,7 +133,11 @@ export default function SignupScreen() {
       <View className="flex-row items-start gap-2">
         <Icon name="shield-checkmark-outline" size={15} color="muted" />
         <Text variant="caption" tone="muted" className="flex-1">
-          No password to remember. We'll email you a 6-digit code to confirm it's you.
+          No password to remember. We'll email you a 6-digit code to confirm it's you. See how we handle your data in our{" "}
+          <Text variant="caption" tone="primary" className="underline" onPress={openPrivacyPolicy} accessibilityRole="link">
+            privacy policy
+          </Text>
+          .
         </Text>
       </View>
       <Button size="lg" fullWidth icon="mail-outline" className="mt-1" onPress={sendCode} loading={loading}>

@@ -89,6 +89,11 @@ export async function disablePushForThisDevice(): Promise<void> {
   }
 }
 
+/** Forget the stored token without calling the API (the account no longer exists). */
+export async function forgetPushToken(): Promise<void> {
+  await AsyncStorage.removeItem(TOKEN_KEY).catch(() => {});
+}
+
 /** Where a tapped notification should take the user. */
 export function routeForNotification(data: unknown): string {
   const recipeId =

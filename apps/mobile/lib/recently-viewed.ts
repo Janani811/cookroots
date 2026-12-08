@@ -38,6 +38,11 @@ export async function addRecentlyViewed(recipe: RecentRecipe): Promise<void> {
 }
 
 /** Drop entries that turned out to be deleted/private. */
+/** Forget this device's history (after deleting the account). */
+export async function clearRecentlyViewed(): Promise<void> {
+  await AsyncStorage.removeItem(KEY).catch(() => {});
+}
+
 export async function removeRecentlyViewed(id: string): Promise<void> {
   const current = await getRecentlyViewed();
   await AsyncStorage.setItem(KEY, JSON.stringify(current.filter((r) => r.id !== id))).catch(() => {});
