@@ -4,4 +4,4 @@
  */
 export const OPERATOR_NAME = "The CookRoots team";
 export const CONTACT_EMAIL = "jananigopalsanthi@gmail.com";
-export const PRIVACY_EFFECTIVE_DATE = "8 December 2026";
+export const PRIVACY_EFFECTIVE_DATE = "10 December 2026";

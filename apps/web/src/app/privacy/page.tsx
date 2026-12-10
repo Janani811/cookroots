@@ -60,6 +60,8 @@ export default function PrivacyPage() {
               "Recipes: titles, descriptions, ingredients, steps, tags, photos and whether each recipe is public or private.",
               "Comments, replies, ratings, likes, emoji reactions and “I made it” posts with their photos and notes.",
               "Saved recipes, collections, grocery lists and your notifications.",
+              "Which kinds of notification you’ve turned off, and the people you’ve blocked.",
+              "Reports you send about recipes, comments, posts or profiles: what you reported, the reason and any note you add.",
             ]}
           />
           <p><strong className="text-foreground">Technical data</strong></p>
@@ -76,8 +78,10 @@ export default function PrivacyPage() {
           </p>
           <p><strong className="text-foreground">Stored only on your device</strong></p>
           <p>
-            The app keeps your recently viewed recipes, your light or dark theme choice and a copy of the home feed on
-            your phone so it opens quickly. These never leave your device.
+            The app keeps your recently viewed recipes, your light or dark theme choice, your cooking-mode voice settings,
+            a copy of the home feed, and copies of the last few recipes you opened (so cooking mode works without a
+            connection) on your phone. These never leave your device, and the saved recipes are cleared when you sign
+            out. Photos you upload are resized on your phone before they are sent.
           </p>
         </Section>
 
@@ -89,6 +93,7 @@ export default function PrivacyPage() {
               "To notify you when someone likes, comments on, rates or makes your recipe: inside the app, and as push notifications if you allow them.",
               "To send account emails: sign-in codes, email verification and password resets. We do not send marketing email.",
               "To power AI features you choose to use: shaping your notes or voice into a structured recipe, polishing steps, translating recipes and suggesting health labels.",
+              "To keep the community safe: reviewing reports, removing content that breaks our rules, limiting spam, and hiding blocked people’s content from you.",
             ]}
           />
           <p>We do not sell your data, show ads, or use third-party analytics or advertising trackers.</p>
@@ -99,6 +104,20 @@ export default function PrivacyPage() {
             Public recipes, your name, profile photo, bio and the other profile details you add, and your comments,
             ratings and “I made it” posts are visible to other people. Recipes you mark private are visible only to you.
             Your email address is never shown publicly.
+          </p>
+        </Section>
+
+        <Section title="Reporting and blocking">
+          <p>
+            You can report any recipe, comment, “I made it” post or profile from its menu in the app. Reports are
+            private: the person you report is not told who reported them. We review every report and may remove
+            content or accounts that break our rules (spam, harassment, hate, sexual or violent content, or dangerous
+            misinformation).
+          </p>
+          <p>
+            You can also block someone. You won’t see their recipes, comments or posts, you won’t get notifications from
+            them, and they can’t comment on your recipes. They aren’t told. You can unblock people under Profile →
+            Account → Blocked people.
           </p>
         </Section>
 
@@ -120,8 +139,8 @@ export default function PrivacyPage() {
           <List
             items={[
               "Microphone: only when you record a recipe by voice.",
-              "Photos and camera: only when you add a photo to a recipe, your profile or an “I made it” post.",
-              "Notifications: to show push notifications. You can turn them off at any time in your phone’s settings.",
+              "Photos: you choose photos with Android’s photo picker, so the app only receives the photos you pick and does not need access to your storage. The app does not use the camera.",
+              "Notifications: to show push notifications. You can choose which kinds you get under Profile → Push notifications, or turn them all off in your phone’s settings.",
             ]}
           />
         </Section>
@@ -129,7 +148,8 @@ export default function PrivacyPage() {
         <Section title="How long we keep it">
           <p>
             We keep your data while your account exists. Sign-in codes expire after 10 minutes and password-reset links
-            after 1 hour. When you delete your account, your data is removed as described below.
+            after 1 hour. Reports are kept as a record after review, even if the reported content is later deleted.
+            When you delete your account, your data is removed as described below.
           </p>
         </Section>
 
@@ -142,7 +162,8 @@ export default function PrivacyPage() {
           <p>
             Deleting your account immediately and permanently removes your profile, recipes and their photos,
             comments, replies, ratings, likes, reactions, “I made it” posts, saved recipes, collections, grocery lists,
-            notifications, sessions and push tokens. Copies may remain in our providers’ backups for a limited time
+            notifications, notification settings, blocks, sessions and push tokens. Reports you sent are kept for our
+            records but no longer linked to you. Copies may remain in our providers’ backups for a limited time
             before they are overwritten.
           </p>
         </Section>
@@ -152,7 +173,8 @@ export default function PrivacyPage() {
             items={[
               "Edit or remove your profile details and recipes at any time.",
               "Make a recipe private so only you can see it.",
-              "Turn push notifications on or off.",
+              "Turn push notifications on or off, or choose which kinds you get.",
+              "Block or unblock people, and report content you think breaks our rules.",
               <>Ask us for a copy of your data or to correct it by emailing {mail}.</>,
             ]}
           />
