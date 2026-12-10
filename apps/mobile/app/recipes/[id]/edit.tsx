@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { Alert, View } from "react-native";
+import { View } from "react-native";
+import { Dialog } from "@/components/ui/Dialog";
 import { ImagePickerField } from "@/components/ImagePickerField";
 import { EditorSection, IngredientEditor, StepEditor, TagEditor } from "@/components/recipe-editor/EditorParts";
 import { RecipeDetailSkeleton } from "@/components/Skeletons";
@@ -125,26 +126,25 @@ export default function EditRecipeScreen() {
   }
 
   function confirmDelete() {
-    Alert.alert("Delete this recipe?", "It will be removed for everyone, along with its comments and photos. This can't be undone.", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Delete",
-        style: "destructive",
-        onPress: async () => {
-          setDeleting(true);
-          try {
-            await api.deleteRecipe(id);
-            toast.show("Recipe deleted");
-            // Drop the deleted recipe's screens, then show the owner's list.
-            router.dismissAll();
-            router.push("/my-recipes");
-          } catch (err) {
-            toast.fromError(err, "Couldn't delete the recipe");
-            setDeleting(false);
-          }
-        },
+    Dialog.confirm({
+      title: "Delete this recipe?",
+      message: "It will be removed for everyone, along with its comments and photos. This can't be undone.",
+      confirmText: "Delete",
+      destructive: true,
+      onConfirm: async () => {
+        setDeleting(true);
+        try {
+          await api.deleteRecipe(id);
+          toast.show("Recipe deleted");
+          // Drop the deleted recipe's screens, then show the owner's list.
+          router.dismissAll();
+          router.push("/my-recipes");
+        } catch (err) {
+          toast.fromError(err, "Couldn't delete the recipe");
+          setDeleting(false);
+        }
       },
-    ]);
+    });
   }
 
   if (loading || authLoading) return <RecipeDetailSkeleton />;

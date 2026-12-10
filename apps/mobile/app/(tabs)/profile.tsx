@@ -1,6 +1,7 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { Alert, Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { Dialog } from "@/components/ui/Dialog";
 import { AuthGate } from "@/components/AuthGate";
 import { AppearanceSelector, Panel, SectionTitle, Stat, ToolCard } from "@/components/profile/ProfileParts";
 import { PushPreference } from "@/components/profile/PushPreference";
@@ -130,10 +131,13 @@ export default function ProfileScreen() {
   const instagram = user.instagram?.trim().replace(/^@/, "");
 
   function confirmSignOut() {
-    Alert.alert("Sign out?", "You can sign back in any time.", [
-      { text: "Cancel", style: "cancel" },
-      { text: "Sign out", style: "destructive", onPress: () => logout() },
-    ]);
+    Dialog.confirm({
+      title: "Sign out?",
+      message: "You can sign back in any time.",
+      confirmText: "Sign out",
+      destructive: true,
+      onConfirm: () => logout(),
+    });
   }
 
   return (

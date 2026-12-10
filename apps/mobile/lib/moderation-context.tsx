@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Alert } from "react-native";
 import { ReportSheet, type ReportTarget } from "@/components/moderation/ReportSheet";
+import { Dialog } from "@/components/ui/Dialog";
 import { api, type ReportReason } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { useToast } from "@/lib/toast-context";
@@ -87,29 +87,25 @@ export function ModerationProvider({ children }: { children: ReactNode }) {
           return;
         }
         const name = target.name?.trim() || "this cook";
-        Alert.alert(
-          `Block ${name}?`,
-          "You won't see their recipes, comments or posts, they can't comment on your recipes, and you won't get notifications from them. They aren't told.",
-          [
-            { text: "Cancel", style: "cancel", onPress: () => resolve(false) },
-            {
-              text: "Block",
-              style: "destructive",
-              onPress: async () => {
-                try {
-                  await api.blockUser(target.id);
-                  setBlocked((prev) => new Set(prev).add(target.id));
-                  toast.success(`${name} is blocked`);
-                  resolve(true);
-                } catch (err) {
-                  toast.fromError(err, "Couldn't block");
-                  resolve(false);
-                }
-              },
-            },
-          ],
-          { cancelable: true, onDismiss: () => resolve(false) }
-        );
+        Dialog.confirm({
+          title: `Block ${name}?`,
+          message:
+            "You won't see their recipes, comments or posts, they can't comment on your recipes, and you won't get notifications from them. They aren't told.",
+          confirmText: "Block",
+          destructive: true,
+          onCancel: () => resolve(false),
+          onConfirm: async () => {
+            try {
+              await api.blockUser(target.id);
+              setBlocked((prev) => new Set(prev).add(target.id));
+              toast.success(`${name} is blocked`);
+              resolve(true);
+            } catch (err) {
+              toast.fromError(err, "Couldn't block");
+              resolve(false);
+            }
+          },
+        });
       }),
     [user, toast]
   );

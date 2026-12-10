@@ -1,7 +1,8 @@
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { Alert, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { LinearTransition, FadeIn, FadeOut } from "react-native-reanimated";
+import { Dialog } from "@/components/ui/Dialog";
 import { RowsSkeleton } from "@/components/Skeletons";
 import { StatusView } from "@/components/StatusView";
 import { AnimatedView } from "@/components/ui/animated";
@@ -141,25 +142,24 @@ export default function GroceryListDetailScreen() {
   function confirmDelete() {
     if (!list) return;
     haptics.warning();
-    Alert.alert("Delete this list?", `"${list.name}" and all its items will be removed.`, [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Delete",
-        style: "destructive",
-        onPress: async () => {
-          setDeleting(true);
-          try {
-            await api.deleteGroceryList(listId);
-            toast.success("List deleted");
-            if (router.canGoBack()) router.back();
-            else router.replace("/grocery");
-          } catch (err) {
-            toast.fromError(err, "Couldn't delete list");
-            setDeleting(false);
-          }
-        },
+    Dialog.confirm({
+      title: "Delete this list?",
+      message: `"${list.name}" and all its items will be removed.`,
+      confirmText: "Delete",
+      destructive: true,
+      onConfirm: async () => {
+        setDeleting(true);
+        try {
+          await api.deleteGroceryList(listId);
+          toast.success("List deleted");
+          if (router.canGoBack()) router.back();
+          else router.replace("/grocery");
+        } catch (err) {
+          toast.fromError(err, "Couldn't delete list");
+          setDeleting(false);
+        }
       },
-    ]);
+    });
   }
 
   async function handleAddItem() {

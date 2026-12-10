@@ -1,10 +1,7 @@
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useMemo, useState, type ReactElement } from "react";
 import {
-  ActionSheetIOS,
-  Alert,
   FlatList,
-  Platform,
   RefreshControl,
   ScrollView,
   View,
@@ -16,6 +13,7 @@ import { RecipeListSkeleton } from "@/components/Skeletons";
 import { StatusView } from "@/components/StatusView";
 import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
+import { Dialog } from "@/components/ui/Dialog";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { SearchBar } from "@/components/ui/SearchBar";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -174,29 +172,16 @@ export default function MyRecipesScreen() {
   }
 
   function openActions(recipe: RecipeSummary) {
-    const go = (i: number) => {
-      if (i === 0) router.push(`/recipes/${recipe.id}`);
-      if (i === 1) router.push(`/recipes/${recipe.id}/edit`);
-      if (i === 2) router.push(`/recipes/${recipe.id}/cook`);
-    };
-    if (Platform.OS === "ios") {
-      ActionSheetIOS.showActionSheetWithOptions(
-        {
-          title: recipe.title,
-          options: ["View", "Edit", "Cook", "Cancel"],
-          cancelButtonIndex: 3,
-        },
-        go,
-      );
-    } else {
-      Alert.alert(recipe.title, undefined, [
-        { text: "View", onPress: () => go(0) },
-        { text: "Edit", onPress: () => go(1) },
-        { text: "Cook", onPress: () => go(2) },
-        { text: "Cancel", style: "cancel" },
-      ]);
-    }
+    Dialog.menu({
+      title: recipe.title,
+      items: [
+        { label: "View", icon: "eye-outline", onPress: () => router.push(`/recipes/${recipe.id}`) },
+        { label: "Edit", icon: "create-outline", onPress: () => router.push(`/recipes/${recipe.id}/edit`) },
+        { label: "Cook", icon: "flame-outline", onPress: () => router.push(`/recipes/${recipe.id}/cook`) },
+      ],
+    });
   }
+
 
   const header = (
     <View className="pb-6">

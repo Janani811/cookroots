@@ -1,5 +1,6 @@
 import { router } from "expo-router";
-import { Alert, Pressable, ScrollView, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
+import { Dialog } from "@/components/ui/Dialog";
 import { Photo } from "@/components/ui/Photo";
 import { Avatar } from "@/components/ui/Avatar";
 import { Icon } from "@/components/ui/Icon";
@@ -30,22 +31,23 @@ export function TriedGallery({
   const visible = posts.filter((p) => !moderation.isBlocked(p.user.id));
 
   function openPostMenu(post: TriedPost) {
-    Alert.alert("Post", undefined, [
-      { text: "Report post", onPress: () => moderation.report({ type: "tried_post", id: post.id }) },
-      {
-        text: `Block ${post.user.name || "this cook"}`,
-        style: "destructive",
-        onPress: () => moderation.confirmBlock({ id: post.user.id, name: post.user.name }),
-      },
-      { text: "Cancel", style: "cancel" },
-    ]);
+    Dialog.menu({
+      title: "Post",
+      items: [
+        { label: "Report post", icon: "flag-outline", onPress: () => moderation.report({ type: "tried_post", id: post.id }) },
+        { label: `Block ${post.user.name || "this cook"}`, icon: "ban-outline", destructive: true, onPress: () => moderation.confirmBlock({ id: post.user.id, name: post.user.name }) },
+      ],
+    });
   }
 
   function confirmDelete(postId: string) {
-    Alert.alert("Delete post", "Delete your tried-it post?", [
-      { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: () => onDelete(postId) },
-    ]);
+    Dialog.confirm({
+      title: "Delete post",
+      message: "Delete your tried-it post?",
+      confirmText: "Delete",
+      destructive: true,
+      onConfirm: () => onDelete(postId),
+    });
   }
 
   return (

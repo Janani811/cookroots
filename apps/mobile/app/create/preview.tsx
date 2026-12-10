@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { Alert, View } from "react-native";
+import { View } from "react-native";
+import { Dialog } from "@/components/ui/Dialog";
 import { CreateSteps } from "@/components/create/CreateSteps";
 import { EditorSection, IngredientEditor, StepEditor, TagEditor } from "@/components/recipe-editor/EditorParts";
 import { Button } from "@/components/ui/Button";
@@ -91,14 +92,13 @@ export default function CreatePreviewScreen() {
   }
 
   function confirmReset() {
-    Alert.alert(
-      "Start this recipe over?",
-      "This clears the title, description, ingredients, tags and steps you've entered so far. This can't be undone.",
-      [
-        { text: "Cancel", style: "cancel" },
-        { text: "Clear", style: "destructive", onPress: () => resetRecipeFields() },
-      ]
-    );
+    Dialog.confirm({
+      title: "Start this recipe over?",
+      message: "This clears the title, description, ingredients, tags and steps you've entered so far. This can't be undone.",
+      confirmText: "Clear",
+      destructive: true,
+      onConfirm: () => resetRecipeFields(),
+    });
   }
 
   return (

@@ -1,6 +1,7 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { Alert, Pressable, RefreshControl, View } from "react-native";
+import { Pressable, RefreshControl, View } from "react-native";
+import { Dialog } from "@/components/ui/Dialog";
 import { AuthGate } from "@/components/AuthGate";
 import { RowsSkeleton } from "@/components/Skeletons";
 import { StatusView } from "@/components/StatusView";
@@ -89,25 +90,24 @@ export default function GroceryListsScreen() {
 
   function confirmDelete(list: GroceryList) {
     haptics.warning();
-    Alert.alert("Delete list?", `"${list.name}" and all its items will be removed.`, [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Delete",
-        style: "destructive",
-        onPress: async () => {
-          setDeletingId(list.id);
-          try {
-            await api.deleteGroceryList(list.id);
-            setLists((prev) => prev.filter((l) => l.id !== list.id));
-            toast.success("List deleted");
-          } catch (err) {
-            toast.fromError(err, "Couldn't delete list");
-          } finally {
-            setDeletingId(null);
-          }
-        },
+    Dialog.confirm({
+      title: "Delete list?",
+      message: `"${list.name}" and all its items will be removed.`,
+      confirmText: "Delete",
+      destructive: true,
+      onConfirm: async () => {
+        setDeletingId(list.id);
+        try {
+          await api.deleteGroceryList(list.id);
+          setLists((prev) => prev.filter((l) => l.id !== list.id));
+          toast.success("List deleted");
+        } catch (err) {
+          toast.fromError(err, "Couldn't delete list");
+        } finally {
+          setDeletingId(null);
+        }
       },
-    ]);
+    });
   }
 
   if (!authLoading && !user) {

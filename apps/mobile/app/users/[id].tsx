@@ -1,11 +1,12 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { Alert, Share, View } from "react-native";
+import { Share, View } from "react-native";
 import { ProfileHeader } from "@/components/ProfileHeader";
 import { RecipeCard } from "@/components/recipe/RecipeCard";
 import { ProfileSkeleton } from "@/components/Skeletons";
 import { StatusView } from "@/components/StatusView";
 import { Button } from "@/components/ui/Button";
+import { Dialog } from "@/components/ui/Dialog";
 import { Icon } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/IconButton";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
@@ -90,13 +91,15 @@ export default function PublicProfileScreen() {
 
   function openMoreMenu() {
     if (!profile) return;
-    Alert.alert(profile.name || "This cook", undefined, [
-      { text: "Report profile", onPress: () => moderation.report({ type: "user", id: profile.id }) },
-      blocked
-        ? { text: "Unblock", onPress: () => moderation.unblock(profile.id) }
-        : { text: "Block", style: "destructive", onPress: () => moderation.confirmBlock({ id: profile.id, name: profile.name }) },
-      { text: "Cancel", style: "cancel" },
-    ]);
+    Dialog.menu({
+      title: profile.name || "This cook",
+      items: [
+        { label: "Report profile", icon: "flag-outline", onPress: () => moderation.report({ type: "user", id: profile.id }) },
+        blocked
+          ? { label: "Unblock", icon: "ban-outline", onPress: () => moderation.unblock(profile.id) }
+          : { label: "Block", icon: "ban-outline", destructive: true, onPress: () => moderation.confirmBlock({ id: profile.id, name: profile.name }) },
+      ],
+    });
   }
 
   function shareProfile() {

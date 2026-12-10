@@ -1,7 +1,8 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useRef, useState, type ReactElement } from "react";
-import { Alert, FlatList, RefreshControl, ScrollView, useWindowDimensions, View } from "react-native";
+import { FlatList, RefreshControl, ScrollView, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Dialog } from "@/components/ui/Dialog";
 import { AuthGate } from "@/components/AuthGate";
 import { AllSavedCard, COLLECTION_CARD_WIDTH, CollectionCard, NewCollectionCard } from "@/components/saved/CollectionCard";
 import { SavedRecipeCard } from "@/components/saved/SavedRecipeCard";
@@ -202,24 +203,28 @@ export default function SavedScreen() {
   }
 
   function openCollectionMenu(c: RecipeCollection) {
-    Alert.alert(c.name, undefined, [
-      {
-        text: "Rename",
-        onPress: () => {
-          selectCollection(c.id);
-          setNameModal({ mode: "rename", value: c.name });
+    Dialog.menu({
+      title: c.name,
+      items: [
+        {
+          label: "Rename",
+          icon: "pencil-outline",
+          onPress: () => {
+            selectCollection(c.id);
+            setNameModal({ mode: "rename", value: c.name });
+          },
         },
-      },
-      {
-        text: "Delete",
-        style: "destructive",
-        onPress: () =>
-          Alert.alert("Delete collection", `Delete "${c.name}"? The recipes stay in your Saved list.`, [
-            { text: "Cancel", style: "cancel" },
-            {
-              text: "Delete",
-              style: "destructive",
-              onPress: async () => {
+        {
+          label: "Delete",
+          icon: "trash-outline",
+          destructive: true,
+          onPress: () =>
+            Dialog.confirm({
+              title: "Delete collection?",
+              message: `Delete "${c.name}"? The recipes stay in your Saved list.`,
+              confirmText: "Delete",
+              destructive: true,
+              onConfirm: async () => {
                 try {
                   await api.deleteCollection(c.id);
                   setCollections((prev) => prev.filter((x) => x.id !== c.id));
@@ -228,11 +233,10 @@ export default function SavedScreen() {
                   toast.fromError(err, "Couldn't delete the collection");
                 }
               },
-            },
-          ]),
-      },
-      { text: "Cancel", style: "cancel" },
-    ]);
+            }),
+        },
+      ],
+    });
   }
 
   async function removeFromCurrentCollection(recipe: RecipeSummary) {
@@ -248,33 +252,35 @@ export default function SavedScreen() {
   }
 
   function confirmUnsave(recipe: RecipeSummary) {
-    Alert.alert("Remove from Saved?", `"${recipe.title}" will also leave your collections.`, [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Remove",
-        style: "destructive",
-        onPress: async () => {
-          try {
-            await api.unsaveRecipe(recipe.id);
-            setAllSaved((prev) => prev.filter((r) => r.id !== recipe.id));
-            setCollectionRecipes((prev) => prev.filter((r) => r.id !== recipe.id));
-            api.getCollections().then(setCollections).catch(() => {});
-          } catch (err) {
-            toast.fromError(err, "Couldn't remove the recipe");
-          }
-        },
+    Dialog.confirm({
+      title: "Remove from Saved?",
+      message: `"${recipe.title}" will also leave your collections.`,
+      confirmText: "Remove",
+      destructive: true,
+      onConfirm: async () => {
+        try {
+          await api.unsaveRecipe(recipe.id);
+          setAllSaved((prev) => prev.filter((r) => r.id !== recipe.id));
+          setCollectionRecipes((prev) => prev.filter((r) => r.id !== recipe.id));
+          api.getCollections().then(setCollections).catch(() => {});
+        } catch (err) {
+          toast.fromError(err, "Couldn't remove the recipe");
+        }
       },
-    ]);
+    });
   }
 
-  /** ⋯ / long-press menu. At most three buttons (Android's limit). */
+  /** ⋯ / long-press menu. */
   function openRecipeMenu(recipe: RecipeSummary) {
     const current = collections.find((c) => c.id === selectedRef.current);
-    Alert.alert(recipe.title, "Tap the bookmark to file it into collections.", [
-      ...(current ? [{ text: `Remove from ${current.name}`, onPress: () => removeFromCurrentCollection(recipe) }] : []),
-      { text: "Remove from Saved", style: "destructive" as const, onPress: () => confirmUnsave(recipe) },
-      { text: "Cancel", style: "cancel" as const },
-    ]);
+    Dialog.menu({
+      title: recipe.title,
+      subtitle: "Tap the bookmark to file it into collections.",
+      items: [
+        ...(current ? [{ label: `Remove from ${current.name}`, icon: "remove-circle-outline" as const, onPress: () => removeFromCurrentCollection(recipe) }] : []),
+        { label: "Remove from Saved", icon: "bookmark-outline", destructive: true, onPress: () => confirmUnsave(recipe) },
+      ],
+    });
   }
 
   // Recipes unsaved through the bookmark sheet disappear straight away.

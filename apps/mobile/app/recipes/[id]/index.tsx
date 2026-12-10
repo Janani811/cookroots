@@ -1,7 +1,7 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Modal as RNModal, Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Modal as RNModal, Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
 import {
   Extrapolation,
   FadeIn,
@@ -15,6 +15,7 @@ import {
   useSharedValue,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Dialog } from "@/components/ui/Dialog";
 import { AddingToCollectionBanner } from "@/components/AddingToCollectionBanner";
 import { CommentComposer } from "@/components/CommentComposer";
 import { CommentThread } from "@/components/CommentThread";
@@ -173,21 +174,24 @@ export default function RecipeDetailScreen() {
   function openMoreMenu() {
     if (!recipe) return;
     const authorName = recipe.author?.name || "this cook";
-    Alert.alert("Recipe", undefined, [
-      { text: "Report recipe", onPress: () => moderation.report({ type: "recipe", id: recipe.id }) },
-      ...(recipe.createdBy
-        ? authorBlocked
-          ? [{ text: `Unblock ${authorName}`, onPress: () => moderation.unblock(recipe.createdBy!) }]
-          : [
-              {
-                text: `Block ${authorName}`,
-                style: "destructive" as const,
-                onPress: () => moderation.confirmBlock({ id: recipe.createdBy!, name: recipe.author?.name }),
-              },
+    Dialog.menu({
+      title: recipe.title,
+      items: [
+        { label: "Report recipe", icon: "flag-outline", onPress: () => moderation.report({ type: "recipe", id: recipe.id }) },
+        ...(recipe.createdBy
+          ? [
+              authorBlocked
+                ? { label: `Unblock ${authorName}`, icon: "ban-outline" as const, onPress: () => moderation.unblock(recipe.createdBy!) }
+                : {
+                    label: `Block ${authorName}`,
+                    icon: "ban-outline" as const,
+                    destructive: true,
+                    onPress: () => moderation.confirmBlock({ id: recipe.createdBy!, name: recipe.author?.name }),
+                  },
             ]
-        : []),
-      { text: "Cancel", style: "cancel" as const },
-    ]);
+          : []),
+      ],
+    });
   }
   const visibleThreads = showAllComments ? topLevel : topLevel.slice(0, INITIAL_COMMENTS);
   const time = formatMinutes(recipe.cookingTimeMinutes);

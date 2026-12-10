@@ -7,6 +7,7 @@ import { View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { PushNotifications } from "@/components/PushNotifications";
 import { StatusView } from "@/components/StatusView";
+import { DialogHost } from "@/components/ui/Dialog";
 import "@/components/ui/animated";
 import { AuthProvider } from "@/lib/auth-context";
 import { CreateRecipeProvider } from "@/lib/create-recipe-context";
@@ -114,6 +115,7 @@ export default function RootLayout() {
                 <ModerationProvider>
                   <ThemedStack />
                   <PushNotifications />
+                  <DialogHost />
                 </ModerationProvider>
               </ToastProvider>
             </CreateRecipeProvider>

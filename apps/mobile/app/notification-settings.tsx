@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Linking, Switch, View } from "react-native";
+import { ActivityIndicator, Linking, View } from "react-native";
 import { StatusView } from "@/components/StatusView";
 import { Button } from "@/components/ui/Button";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
+import { Switch } from "@/components/ui/Switch";
 import { Text } from "@/components/ui/Text";
 import { api, type NotificationType } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -97,8 +98,6 @@ export default function NotificationSettingsScreen() {
                 value={on}
                 onValueChange={(v) => toggle(t.type, v)}
                 accessibilityLabel={`${t.title} notifications`}
-                trackColor={{ false: colors.lineStrong, true: colors.primary }}
-                thumbColor={colors.surface}
               />
             </View>
           );

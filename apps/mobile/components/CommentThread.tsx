@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { Alert, Pressable, View } from "react-native";
+import { Pressable, View } from "react-native";
+import { Dialog } from "@/components/ui/Dialog";
 import { CommentComposer } from "@/components/CommentComposer";
 import { EmojiReactions } from "@/components/EmojiReactions";
 import { Avatar } from "@/components/ui/Avatar";
@@ -85,23 +86,26 @@ function CommentRow({
   }
 
   function confirmDelete() {
-    Alert.alert("Delete comment", hasReplies ? "Delete this comment? Its replies will be deleted too." : "Delete this comment?", [
-      { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: () => manage.onDelete(comment.id) },
-    ]);
+    Dialog.confirm({
+      title: "Delete comment",
+      message: hasReplies ? "Delete this comment? Its replies will be deleted too." : "Delete this comment?",
+      confirmText: "Delete",
+      destructive: true,
+      onConfirm: () => manage.onDelete(comment.id),
+    });
   }
 
   function openMenu() {
     const author = comment.user;
-    Alert.alert("Comment", undefined, [
-      ...(isAuthor ? [{ text: "Edit", onPress: startEdit }] : []),
-      ...(canDelete ? [{ text: "Delete", style: "destructive" as const, onPress: confirmDelete }] : []),
-      ...(!isAuthor ? [{ text: "Report comment", onPress: () => moderation.report({ type: "comment", id: comment.id }) }] : []),
-      ...(!isAuthor && author?.id
-        ? [{ text: `Block ${author.name || "this cook"}`, style: "destructive" as const, onPress: () => moderation.confirmBlock({ id: author.id!, name: author.name }) }]
-        : []),
-      { text: "Cancel", style: "cancel" as const },
-    ]);
+    Dialog.menu({
+      title: "Comment",
+      items: [
+        ...(isAuthor ? [{ label: "Edit", icon: "create-outline" as const, onPress: startEdit }] : []),
+        ...(canDelete ? [{ label: "Delete", icon: "trash-outline" as const, destructive: true, onPress: confirmDelete }] : []),
+        ...(!isAuthor ? [{ label: "Report comment", icon: "flag-outline" as const, onPress: () => moderation.report({ type: "comment", id: comment.id }) }] : []),
+        ...(!isAuthor && author?.id ? [{ label: `Block ${author.name || "this cook"}`, icon: "ban-outline" as const, destructive: true, onPress: () => moderation.confirmBlock({ id: author.id!, name: author.name }) }] : []),
+      ],
+    });
   }
 
   const realName = comment.user?.name || comment.authorName || "Anonymous";
