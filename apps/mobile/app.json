@@ -10,6 +10,16 @@
     "plugins": [
       "expo-router",
       [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true,
+            "extraProguardRules": "-keep class fr.greweb.reactnativeviewshot.** { *; }"
+          }
+        }
+      ],
+      [
         "expo-audio",
         {
           "enableBackgroundPlayback": false,

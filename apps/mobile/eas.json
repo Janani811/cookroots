@@ -39,7 +39,10 @@
       "env": {
         "EXPO_PUBLIC_API_URL": "https://cookroots-api.vercel.app/api",
         "EXPO_PUBLIC_WEB_URL": "https://cookroots.vercel.app"
-      }
+      },
+      "buildArtifactPaths": [
+        "android/app/build/outputs/mapping/release/mapping.txt"
+      ]
     }
   },
   "submit": {
