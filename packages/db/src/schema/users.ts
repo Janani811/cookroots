@@ -16,6 +16,9 @@ export const users = pgTable("users", {
   role: userRoleEnum("role").notNull().default("viewer"),
   // Null until the user clicks the link in their verification email.
   emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
+  // Notification types (like, comment, reply, rating, tried) the user doesn't
+  // want on their phone. They still appear in the in-app list.
+  pushMutedTypes: text("push_muted_types").array().notNull().default([]),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),

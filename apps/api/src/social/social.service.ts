@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ForbiddenException,
+  HttpException,
   Inject,
   Injectable,
   NotFoundException,
@@ -20,7 +21,9 @@ import {
 } from '@repo/db';
 import { count, desc, inArray, sql } from 'drizzle-orm';
 import { DATABASE } from '../db/database.constants';
+import { hasBlocked, notBlockedBy } from '../moderation/blocks';
 import { NotificationsService } from '../notifications/notifications.service';
+import { checkCommentLimits, COMMENT_LIMITS } from './comment-limits';
 import type { ReactionTargetType } from './dto/social.dto';
 
 @Injectable()
@@ -94,7 +97,15 @@ export class SocialService {
       })
       .from(recipeComments)
       .innerJoin(users, eq(recipeComments.userId, users.id))
-      .where(eq(recipeComments.recipeId, recipeId))
+      .where(
+        and(
+          eq(recipeComments.recipeId, recipeId),
+          // Hide comments by people the viewer blocked.
+          viewerUserId
+            ? notBlockedBy(viewerUserId, recipeComments.userId)
+            : undefined,
+        ),
+      )
       .orderBy(desc(recipeComments.createdAt))
       .limit(500);
 
@@ -132,6 +143,14 @@ export class SocialService {
     content: string,
     parentCommentId?: string,
   ) {
+    await this.enforceCommentLimits(recipeId, userId, content);
+
+    // Someone who blocked you won't get your comments on their recipe.
+    const ownerId = await this.getRecipeOwner(recipeId);
+    if (ownerId && (await hasBlocked(this.db, ownerId, userId))) {
+      throw new ForbiddenException("You can't comment on this recipe");
+    }
+
     if (parentCommentId) {
       const [parent] = await this.db
         .select({
@@ -149,6 +168,9 @@ export class SocialService {
       }
       if (parent.parentCommentId) {
         throw new BadRequestException('Cannot reply to a reply');
+      }
+      if (await hasBlocked(this.db, parent.userId, userId)) {
+        throw new ForbiddenException("You can't reply to this comment");
       }
     }
 
@@ -183,7 +205,6 @@ export class SocialService {
         });
       }
     } else {
-      const ownerId = await this.getRecipeOwner(recipeId);
       if (ownerId) {
         await this.notificationsService.create({
           userId: ownerId,
@@ -203,6 +224,33 @@ export class SocialService {
       likedByViewer: false,
       reactions: [],
     };
+  }
+
+  /** Per-author spam rules (see comment-limits.ts); throws when broken. */
+  private async enforceCommentLimits(
+    recipeId: string,
+    userId: string,
+    content: string,
+  ) {
+    const [recent] = await this.db
+      .select({
+        lastMinute: sql<number>`count(*) filter (where ${recipeComments.createdAt} > now() - interval '1 minute')`.mapWith(Number),
+        lastHour: count(),
+        duplicate: sql<boolean>`coalesce(bool_or(${recipeComments.recipeId} = ${recipeId} and ${recipeComments.content} = ${content} and ${recipeComments.createdAt} > now() - make_interval(mins => ${COMMENT_LIMITS.duplicateWindowMinutes})), false)`,
+      })
+      .from(recipeComments)
+      .where(
+        and(
+          eq(recipeComments.userId, userId),
+          sql`${recipeComments.createdAt} > now() - interval '1 hour'`,
+        ),
+      );
+    const result = checkCommentLimits(content, {
+      lastMinute: recent?.lastMinute ?? 0,
+      lastHour: recent?.lastHour ?? 0,
+      duplicate: !!recent?.duplicate,
+    });
+    if (result.ok === false) throw new HttpException(result.message, result.status);
   }
 
   private async getCommentForRecipe(recipeId: string, commentId: string) {
@@ -483,7 +531,14 @@ export class SocialService {
       })
       .from(triedPosts)
       .innerJoin(users, eq(triedPosts.userId, users.id))
-      .where(eq(triedPosts.recipeId, recipeId))
+      .where(
+        and(
+          eq(triedPosts.recipeId, recipeId),
+          viewerUserId
+            ? notBlockedBy(viewerUserId, triedPosts.userId)
+            : undefined,
+        ),
+      )
       .orderBy(desc(triedPosts.createdAt))
       .limit(100);
 
@@ -523,6 +578,11 @@ export class SocialService {
     comment?: string,
     rating?: number,
   ) {
+    const recipeOwnerId = await this.getRecipeOwner(recipeId);
+    if (recipeOwnerId && (await hasBlocked(this.db, recipeOwnerId, userId))) {
+      throw new ForbiddenException("You can't post on this recipe");
+    }
+
     // One tried post per user per recipe: posting again edits the existing
     // post (fields left out are cleared) instead of creating a duplicate.
     const [existing] = await this.db

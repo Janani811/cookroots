@@ -7,6 +7,7 @@ import { CommonModule } from './common/common.module';
 import { DbModule } from './db/db.module';
 import { GroceryModule } from './grocery/grocery.module';
 import { HealthModule } from './health/health.module';
+import { ModerationModule } from './moderation/moderation.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { SavedModule } from './saved/saved.module';
 import { RecipesModule } from './recipes/recipes.module';
@@ -27,6 +28,7 @@ import { UploadModule } from './upload/upload.module';
     GroceryModule,
     UploadModule,
     NotificationsModule,
+    ModerationModule,
     SavedModule,
     HealthModule,
     RootModule,

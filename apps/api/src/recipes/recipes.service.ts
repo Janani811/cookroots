@@ -28,6 +28,7 @@ import {
 } from '@repo/db';
 import { count, desc, inArray, type SQL } from 'drizzle-orm';
 import type { HealthBadge, StructuredRecipe } from '@repo/types';
+import { notBlockedBy } from '../moderation/blocks';
 import { DATABASE } from '../db/database.constants';
 import { AiService } from '../ai/ai.service';
 import type { CreateRecipeDto, UpdateRecipeDto } from './dto/recipes.dto';
@@ -199,6 +200,11 @@ export class RecipesService {
     if (!isOwnRecipes) {
       conditions.push(eq(recipes.status, 'published'));
       conditions.push(eq(recipes.visibility, 'public'));
+    }
+
+    // Recipes by people the viewer blocked never show up in feeds or search.
+    if (viewerUserId && !isOwnRecipes) {
+      conditions.push(notBlockedBy(viewerUserId, recipes.createdBy));
     }
 
     // Every word must match somewhere: title, description, a tag, or an

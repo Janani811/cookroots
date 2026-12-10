@@ -9,10 +9,18 @@ import {
 } from '@repo/db';
 import { count, desc } from 'drizzle-orm';
 import { DATABASE } from '../db/database.constants';
+import { hasBlocked, notBlockedBy } from '../moderation/blocks';
 import { buildPushMessage } from './push-message';
 import { PushService } from './push.service';
 
-type NotificationType = 'like' | 'comment' | 'reply' | 'rating' | 'tried';
+export const NOTIFICATION_TYPES = [
+  'like',
+  'comment',
+  'reply',
+  'rating',
+  'tried',
+] as const;
+export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
 @Injectable()
 export class NotificationsService {
@@ -30,6 +38,8 @@ export class NotificationsService {
     data?: string;
   }) {
     if (params.userId === params.actorId) return null;
+    // Nothing from people the recipient blocked.
+    if (await hasBlocked(this.db, params.userId, params.actorId)) return null;
 
     const [notification] = await this.db
       .insert(notifications)
@@ -49,6 +59,14 @@ export class NotificationsService {
     data?: string;
   }) {
     try {
+      const [recipient] = await this.db
+        .select({ muted: users.pushMutedTypes })
+        .from(users)
+        .where(eq(users.id, params.userId))
+        .limit(1);
+      // Turned off in Profile → Notifications (still listed in the app).
+      if (recipient?.muted?.includes(params.type)) return;
+
       const [actor] = await this.db
         .select({ name: users.name })
         .from(users)
@@ -74,6 +92,10 @@ export class NotificationsService {
         data: {
           type: params.type,
           ...(params.recipeId ? { recipeId: params.recipeId } : {}),
+          // Comment and reply notifications open the recipe at its comments.
+          ...(params.type === 'comment' || params.type === 'reply'
+            ? { focus: 'comments' }
+            : {}),
         },
       });
     } catch {
@@ -100,7 +122,12 @@ export class NotificationsService {
       .from(notifications)
       .innerJoin(users, eq(notifications.actorId, users.id))
       .leftJoin(recipes, eq(notifications.recipeId, recipes.id))
-      .where(eq(notifications.userId, userId))
+      .where(
+        and(
+          eq(notifications.userId, userId),
+          notBlockedBy(userId, notifications.actorId),
+        ),
+      )
       .orderBy(desc(notifications.createdAt))
       .limit(limit);
   }
@@ -110,7 +137,11 @@ export class NotificationsService {
       .select({ count: count() })
       .from(notifications)
       .where(
-        and(eq(notifications.userId, userId), eq(notifications.isRead, false)),
+        and(
+          eq(notifications.userId, userId),
+          eq(notifications.isRead, false),
+          notBlockedBy(userId, notifications.actorId),
+        ),
       );
 
     return row?.count ?? 0;
@@ -123,6 +154,25 @@ export class NotificationsService {
       .where(and(eq(notifications.id, id), eq(notifications.userId, userId)));
 
     return { success: true };
+  }
+
+  /** Notification types the user muted on their phone. */
+  async getPreferences(userId: string) {
+    const [row] = await this.db
+      .select({ muted: users.pushMutedTypes })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+    return { mutedTypes: (row?.muted ?? []) as NotificationType[] };
+  }
+
+  async setPreferences(userId: string, mutedTypes: NotificationType[]) {
+    const unique = [...new Set(mutedTypes)];
+    await this.db
+      .update(users)
+      .set({ pushMutedTypes: unique })
+      .where(eq(users.id, userId));
+    return { mutedTypes: unique };
   }
 
   async markAllRead(userId: string) {

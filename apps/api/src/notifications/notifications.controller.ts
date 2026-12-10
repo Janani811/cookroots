@@ -10,7 +10,7 @@ import {
 } from '@nestjs/common';
 import { CurrentUser } from '../common/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { PushTokenDto } from './dto/push-token.dto';
+import { NotificationPreferencesDto, PushTokenDto } from './dto/push-token.dto';
 import { NotificationsService } from './notifications.service';
 import { PushService } from './push.service';
 
@@ -39,6 +39,20 @@ export class NotificationsController {
     @CurrentUser() userId: string,
   ) {
     return this.pushService.unregister(userId, dto.token);
+  }
+
+  /** Which notification types reach the phone (all of them stay in the list). */
+  @Get('preferences')
+  getPreferences(@CurrentUser() userId: string) {
+    return this.notificationsService.getPreferences(userId);
+  }
+
+  @Patch('preferences')
+  setPreferences(
+    @Body() dto: NotificationPreferencesDto,
+    @CurrentUser() userId: string,
+  ) {
+    return this.notificationsService.setPreferences(userId, dto.mutedTypes);
   }
 
   @Get()

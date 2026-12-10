@@ -82,6 +82,11 @@ export class EmailService {
     );
   }
 
+  /** Internal alerts (e.g. content reports) with ready-made content. */
+  sendRaw(to: string, content: EmailContent, kind: string) {
+    return this.send(to, content, kind, '(internal alert)');
+  }
+
   private async send(
     to: string,
     content: EmailContent,

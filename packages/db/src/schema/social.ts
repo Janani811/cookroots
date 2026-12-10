@@ -52,6 +52,8 @@ export const recipeComments = pgTable("recipe_comments", {
   index("recipe_comments_recipe_created_idx").on(table.recipeId, table.createdAt),
   // Replies of a comment (cascade delete, thread grouping).
   index("recipe_comments_parent_idx").on(table.parentCommentId),
+  // Per-user comment rate limit (recent comments by one author).
+  index("recipe_comments_user_created_idx").on(table.userId, table.createdAt),
 ]);
 
 export const commentLikes = pgTable(

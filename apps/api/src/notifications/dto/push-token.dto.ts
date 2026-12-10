@@ -1,4 +1,6 @@
 import {
+  ArrayMaxSize,
+  IsArray,
   IsIn,
   IsOptional,
   IsString,
@@ -17,4 +19,11 @@ export class PushTokenDto {
   @IsOptional()
   @IsIn(['android', 'ios'])
   platform?: 'android' | 'ios';
+}
+
+export class NotificationPreferencesDto {
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsIn(['like', 'comment', 'reply', 'rating', 'tried'], { each: true })
+  mutedTypes!: ('like' | 'comment' | 'reply' | 'rating' | 'tried')[];
 }
