@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { File } from 'expo-file-system';
 import type { HealthBadge, MatchResult, PublicUser, RecipeDetail, RecipeSummary, StructuredRecipe, TagStat, User } from './types';
 import type { CommentData } from '@/components/CommentThread';
 
@@ -14,6 +15,34 @@ if (!API_URL) {
 }
 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
+export type LocalFile = { uri: string; name: string; type: string };
+
+export type ReportTargetType = "recipe" | "comment" | "tried_post" | "user";
+export type ReportReason = "spam" | "harassment" | "hate" | "sexual" | "violence" | "misinformation" | "other";
+export type ContentReport = {
+  targetType: ReportTargetType;
+  targetId: string;
+  reason: ReportReason;
+  details?: string;
+};
+
+export type BlockedUser = { id: string; name: string; profileImage: string | null; blockedAt: string };
+
+/**
+ * A multipart part for a file on the device. Expo's fetch (the global fetch
+ * since SDK 57) rejects React Native's `{ uri, name, type }` parts with
+ * "Unsupported FormData", but accepts anything with `bytes()`, and takes the
+ * filename and Content-Type from `name` and `type`.
+ */
+function filePart(file: LocalFile): Blob {
+  const part = {
+    name: file.name,
+    type: file.type,
+    bytes: () => new File(file.uri).bytes(),
+  };
+  return part as unknown as Blob;
+}
 
 let cachedToken: string | null = null;
 
@@ -602,11 +631,11 @@ export const api = {
     });
   },
 
-  // Uploads (React Native FormData: pass a { uri, name, type } object from expo-image-picker)
-  async uploadFile(file: { uri: string; name: string; type: string }): Promise<{ url: string }> {
+  // Uploads: pass a local file ({ uri, name, type }), e.g. from expo-image-picker
+  async uploadFile(file: LocalFile): Promise<{ url: string }> {
     const token = await getToken();
     const formData = new FormData();
-    formData.append("file", file as any);
+    formData.append("file", filePart(file));
 
     const res = await fetch(`${API_URL}/upload`, {
       method: "POST",
@@ -622,10 +651,10 @@ export const api = {
   },
 
   // Voice
-  async transcribeAudio(file: { uri: string; name: string; type: string }, language?: string): Promise<{ text: string }> {
+  async transcribeAudio(file: LocalFile, language?: string): Promise<{ text: string }> {
     const token = await getToken();
     const formData = new FormData();
-    formData.append("audio", file as any);
+    formData.append("audio", filePart(file));
     if (language) formData.append("language", language);
 
     const res = await fetch(`${API_URL}/ai/transcribe`, {
@@ -639,6 +668,38 @@ export const api = {
     }
 
     return res.json();
+  },
+
+  // Moderation: reports and blocks
+  reportContent(report: ContentReport) {
+    return request<{ reported: boolean }>("/reports", {
+      method: "POST",
+      body: JSON.stringify(report),
+    });
+  },
+
+  getBlockedUsers() {
+    return request<BlockedUser[]>("/blocks");
+  },
+
+  blockUser(userId: string) {
+    return request<{ blocked: boolean }>(`/blocks/${userId}`, { method: "POST" });
+  },
+
+  unblockUser(userId: string) {
+    return request<{ blocked: boolean }>(`/blocks/${userId}`, { method: "DELETE" });
+  },
+
+  // Notification preferences: types muted on the phone (still listed in the app)
+  getNotificationPreferences() {
+    return request<{ mutedTypes: NotificationType[] }>("/notifications/preferences");
+  },
+
+  setNotificationPreferences(mutedTypes: NotificationType[]) {
+    return request<{ mutedTypes: NotificationType[] }>("/notifications/preferences", {
+      method: "PATCH",
+      body: JSON.stringify({ mutedTypes }),
+    });
   },
 
   // Notifications

@@ -1,6 +1,7 @@
 import * as Notifications from "expo-notifications";
 import { router } from "expo-router";
 import { useEffect, useRef } from "react";
+import { InteractionManager } from "react-native";
 import { useAuth } from "@/lib/auth-context";
 import { enablePush, routeForNotification } from "@/lib/push";
 
@@ -15,7 +16,19 @@ export function PushNotifications() {
   const handled = useRef<string | null>(null);
 
   useEffect(() => {
-    if (user?.id) enablePush({ ask: true });
+    if (!user?.id) return;
+    // Wait until the post-sign-in navigation has finished: the system permission
+    // dialog interrupting a screen transition can leave the screen blank on Android.
+    let cancelled = false;
+    const task = InteractionManager.runAfterInteractions(() => {
+      setTimeout(() => {
+        if (!cancelled) enablePush({ ask: true });
+      }, 1200);
+    });
+    return () => {
+      cancelled = true;
+      task.cancel();
+    };
   }, [user?.id]);
 
   useEffect(() => {

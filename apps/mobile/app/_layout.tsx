@@ -10,6 +10,7 @@ import { StatusView } from "@/components/StatusView";
 import "@/components/ui/animated";
 import { AuthProvider } from "@/lib/auth-context";
 import { CreateRecipeProvider } from "@/lib/create-recipe-context";
+import { ModerationProvider } from "@/lib/moderation-context";
 import { appFonts } from "@/lib/fonts";
 import { SavedProvider } from "@/lib/saved-context";
 import { ThemeProvider, useTheme } from "@/lib/theme-context";
@@ -18,12 +19,18 @@ import "../global.css";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
+/** App-wide status bar: dark icons on the light theme, light icons on dark. */
+function ThemedStatusBar() {
+  const { theme } = useTheme();
+  return <StatusBar style={theme === "dark" ? "light" : "dark"} />;
+}
+
 function ThemedStack() {
-  const { theme, colors } = useTheme();
+  const { colors } = useTheme();
 
   return (
     <>
-      <StatusBar style={theme === "dark" ? "light" : "dark"} />
+      <ThemedStatusBar />
       <Stack
         screenOptions={{
           headerTintColor: colors.ink,
@@ -53,6 +60,8 @@ function ThemedStack() {
         <Stack.Screen name="my-recipes" options={{ title: "" }} />
         <Stack.Screen name="edit-profile" options={{ title: "Edit profile", presentation: "modal" }} />
         <Stack.Screen name="delete-account" options={{ title: "Delete account" }} />
+        <Stack.Screen name="blocked-users" options={{ title: "Blocked people" }} />
+        <Stack.Screen name="notification-settings" options={{ title: "Notifications" }} />
         <Stack.Screen name="users/[id]" options={{ headerShown: false }} />
         <Stack.Screen name="create/preview" options={{ title: "Review" }} />
         <Stack.Screen name="create/details" options={{ title: "Publish" }} />
@@ -70,6 +79,7 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   return (
     <SafeAreaProvider>
       <ThemeProvider>
+        <ThemedStatusBar />
         <View className="flex-1 bg-background">
           <StatusView
             icon="cloud-offline-outline"
@@ -101,8 +111,10 @@ export default function RootLayout() {
           <SavedProvider>
             <CreateRecipeProvider>
               <ToastProvider>
-                <ThemedStack />
-                <PushNotifications />
+                <ModerationProvider>
+                  <ThemedStack />
+                  <PushNotifications />
+                </ModerationProvider>
               </ToastProvider>
             </CreateRecipeProvider>
           </SavedProvider>

@@ -6,6 +6,7 @@ import { AuthGate } from "@/components/AuthGate";
 import { AllSavedCard, COLLECTION_CARD_WIDTH, CollectionCard, NewCollectionCard } from "@/components/saved/CollectionCard";
 import { SavedRecipeCard } from "@/components/saved/SavedRecipeCard";
 import { Button } from "@/components/ui/Button";
+import { StatusBarScrim } from "@/components/ui/StatusBarScrim";
 import { Chip } from "@/components/ui/Chip";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/IconButton";
@@ -575,6 +576,7 @@ export default function SavedScreen() {
           returnKeyType="done"
         />
       </Sheet>
+      <StatusBarScrim />
     </View>
   );
 }

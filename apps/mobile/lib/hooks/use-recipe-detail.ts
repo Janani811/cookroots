@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { CommentData } from "@/components/CommentThread";
 import { isNetworkError } from "@/components/StatusView";
 import { api, type ReactionSummary, type RecipeSummaryContent, type TranslatedRecipeContent, type TriedPost } from "@/lib/api";
+import { cacheRecipe, readCachedRecipe } from "@/lib/recipe-cache";
 import { useAuth } from "@/lib/auth-context";
 import { haptics } from "@/lib/haptics";
 import { addRecentlyViewed, removeRecentlyViewed } from "@/lib/recently-viewed";
@@ -61,10 +62,16 @@ export function useRecipeDetail(id: string) {
         setLiked(!!data.likedByViewer);
         setMyRating(data.viewerRating ?? 0);
         addRecentlyViewed(data);
+        cacheRecipe(data);
       })
-      .catch((err) => {
+      .catch(async (err) => {
         // A failed background refresh keeps showing the recipe we already have.
         const network = isNetworkError(err);
+        if (network) {
+          // Offline: fall back to the copy saved when it was last opened.
+          const cached = await readCachedRecipe(id);
+          if (cached) setRecipe((prev) => prev ?? cached);
+        }
         setLoadError(network ? "network" : "notFound");
         if (!network) removeRecentlyViewed(id);
       });

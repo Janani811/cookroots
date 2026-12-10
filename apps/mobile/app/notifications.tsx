@@ -153,7 +153,10 @@ export default function NotificationsScreen() {
       setNotifications((prev) => prev.map((item) => (item.id === n.id ? { ...item, isRead: true } : item)));
       api.markNotificationRead(n.id).catch(() => {});
     }
-    if (n.recipeId) router.push(`/recipes/${n.recipeId}`);
+    if (n.recipeId) {
+      const atComments = n.type === "comment" || n.type === "reply";
+      router.push(atComments ? `/recipes/${n.recipeId}?focus=comments` : `/recipes/${n.recipeId}`);
+    }
   }
 
   function handleMarkAllRead() {

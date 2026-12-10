@@ -1,6 +1,7 @@
 import { createContext, ReactNode, useContext, useEffect, useState } from "react";
 import { api, clearToken, getToken, setToken } from "./api";
 import { disablePushForThisDevice, forgetPushToken } from "./push";
+import { clearRecipeCache } from "./recipe-cache";
 import { clearRecentlyViewed } from "./recently-viewed";
 import type { User } from "./types";
 
@@ -61,7 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function deleteAccount() {
     await api.deleteAccount();
     // The server already removed sessions and push tokens; clear this device too.
-    await Promise.all([clearToken(), forgetPushToken(), clearRecentlyViewed()]);
+    await Promise.all([clearToken(), forgetPushToken(), clearRecentlyViewed(), clearRecipeCache()]);
     setUser(null);
   }
 
@@ -71,7 +72,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Revoke the session server-side first (needs the token), but never let a
     // network failure keep the user signed in on this device.
     await api.logout().catch(() => {});
-    await clearToken();
+    // Saved copies can include this account's private recipes.
+    await Promise.all([clearToken(), clearRecipeCache()]);
     setUser(null);
   }
 

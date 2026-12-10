@@ -1,12 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, View, type LayoutChangeEvent } from "react-native";
-import { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { AnimatedView } from "@/components/ui/animated";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Text } from "@/components/ui/Text";
 import { cn } from "@/lib/cn";
 import { haptics } from "@/lib/haptics";
 import { useColors } from "@/lib/theme-context";
+
+/** Shared thumb motion: a short ease-out glide, no bounce. */
+export const SEGMENT_SLIDE = { duration: 200, easing: Easing.out(Easing.cubic) };
 
 export type Segment<T extends string> = { value: T; label: string; icon?: IconName; count?: number };
 
@@ -27,9 +30,14 @@ export function SegmentedControl<T extends string>({
   const index = Math.max(0, segments.findIndex((s) => s.value === value));
   const segWidth = width / Math.max(segments.length, 1);
   const x = useSharedValue(0);
+  const placed = useRef(false);
 
   useEffect(() => {
-    x.value = withSpring(index * segWidth, { damping: 20, stiffness: 260 });
+    if (!segWidth) return;
+    const to = index * segWidth;
+    // Jump into place on first layout (no slide in from the left); glide afterwards.
+    x.value = placed.current ? withTiming(to, SEGMENT_SLIDE) : to;
+    placed.current = true;
   }, [index, segWidth, x]);
 
   const thumbStyle = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }], width: segWidth }));

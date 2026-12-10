@@ -98,5 +98,8 @@ export async function forgetPushToken(): Promise<void> {
 export function routeForNotification(data: unknown): string {
   const recipeId =
     data && typeof data === "object" && "recipeId" in data && typeof data.recipeId === "string" ? data.recipeId : null;
-  return recipeId ? `/recipes/${recipeId}` : "/notifications";
+  if (!recipeId) return "/notifications";
+  // Comment and reply notifications open the recipe at its comments.
+  const focus = data && typeof data === "object" && "focus" in data && data.focus === "comments";
+  return focus ? `/recipes/${recipeId}?focus=comments` : `/recipes/${recipeId}`;
 }

@@ -1,4 +1,4 @@
-import { router } from "expo-router";
+import { router, useIsFocused } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 import { FadeIn, FadeInDown } from "react-native-reanimated";
@@ -57,6 +57,10 @@ function StructuringProgress() {
 }
 
 export default function CreateInputScreen() {
+  // Entrance animations only when the screen is visible as it mounts. Content that
+  // mounts behind another screen (e.g. right after signing in) can otherwise stay
+  // stuck invisible on Android.
+  const focused = useIsFocused();
   const { state, update, resetRecipeFields } = useCreateRecipe();
   const { user, loading: authLoading } = useAuth();
   const colors = useColors();
@@ -126,7 +130,7 @@ export default function CreateInputScreen() {
       <ScreenContainer topInset tabBar avoidKeyboard={false}>
         <CreateSteps current={1} />
 
-        <AnimatedView entering={FadeInDown.duration(450)}>
+        <AnimatedView entering={focused ? FadeInDown.duration(450) : undefined}>
           <Text variant="overline" tone="secondary" className="mt-8">
             New recipe
           </Text>
@@ -173,7 +177,7 @@ export default function CreateInputScreen() {
         </View>
 
         {state.inputMethod === "manual" ? (
-          <AnimatedView entering={FadeIn.duration(250)} className="mt-6">
+          <AnimatedView entering={focused ? FadeIn.duration(250) : undefined} className="mt-6">
             <View className="rounded-card bg-surface p-5">
               <Icon name="list-outline" size={22} color="primary" />
               <Text variant="heading" className="mt-3">
@@ -186,7 +190,7 @@ export default function CreateInputScreen() {
             </View>
           </AnimatedView>
         ) : (
-          <AnimatedView entering={FadeIn.duration(250)}>
+          <AnimatedView entering={focused ? FadeIn.duration(250) : undefined}>
             <Text variant="overline" tone="muted" className="mt-8">
               Language
             </Text>

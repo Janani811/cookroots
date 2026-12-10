@@ -1,4 +1,4 @@
-import { router, useFocusEffect } from "expo-router";
+import { router, useFocusEffect, useIsFocused } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import {
@@ -19,6 +19,7 @@ import { RecipeCard } from "@/components/recipe/RecipeCard";
 import { HomeSkeleton } from "@/components/Skeletons";
 import { StatusView, isNetworkError } from "@/components/StatusView";
 import { AnimatedScrollView, AnimatedView } from "@/components/ui/animated";
+import { StatusBarScrim } from "@/components/ui/StatusBarScrim";
 import { Avatar } from "@/components/ui/Avatar";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { Button } from "@/components/ui/Button";
@@ -70,6 +71,10 @@ function Section({ children, className = "mt-10" }: { children: ReactNode; class
 }
 
 export default function HomeScreen() {
+  // Entrance animations only when the screen is visible as it mounts. Content that
+  // mounts behind another screen (e.g. right after signing in) can otherwise stay
+  // stuck invisible on Android.
+  const focused = useIsFocused();
   const { user } = useAuth();
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -248,7 +253,7 @@ export default function HomeScreen() {
         </View>
 
         {/* B. Editorial welcome */}
-        <AnimatedView entering={FadeInDown.duration(450)} className="mt-5">
+        <AnimatedView entering={focused ? FadeInDown.duration(450) : undefined} className="mt-5">
           <Text variant="overline" tone="secondary">
             {name ? `${greeting()}, ${name}` : greeting()}
           </Text>
@@ -299,7 +304,7 @@ export default function HomeScreen() {
               </View>
             ) : null}
             {/* D. Featured */}
-            <AnimatedView entering={FadeInDown.delay(80).duration(450)} className="mt-8">
+            <AnimatedView entering={focused ? FadeInDown.delay(80).duration(450) : undefined} className="mt-8">
               <HeroCarousel recipes={featured} kicker="Featured" onOpen={openRecipe} />
             </AnimatedView>
 
@@ -406,6 +411,8 @@ export default function HomeScreen() {
           </PressableScale>
         ) : null}
       </AnimatedScrollView>
+
+      <StatusBarScrim />
 
       {/* Compact bar, shown once scrolled */}
       <AnimatedView

@@ -19,7 +19,6 @@ import {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AnimatedText, AnimatedView } from "@/components/ui/animated";
-import { haptics } from "@/lib/haptics";
 import { useTheme } from "@/lib/theme-context";
 import { navPalettes, type NavPalette } from "@/lib/theme/tokens";
 
@@ -178,7 +177,7 @@ function TabItem({ name, focused, colors, reduce, onPress, onLongPress }: TabIte
  * Create: a forest circle raised a little above the bar, ringed in the bar's
  * own colour so it reads as part of the bar rather than a pasted-on FAB.
  * Create opens a screen (not a toggle menu), so the plus never rotates.
- * Press: quick scale-down, near-critically damped spring back, light haptic.
+ * Press: quick scale-down, near-critically damped spring back.
  * Active: the circle deepens a shade and the label turns semibold green.
  */
 function CreateItem({ focused, colors, reduce, onPress, onLongPress }: TabItemProps) {
@@ -200,7 +199,6 @@ function CreateItem({ focused, colors, reduce, onPress, onLongPress }: TabItemPr
       onPress={onPress}
       onLongPress={onLongPress}
       onPressIn={() => {
-        haptics.tap();
         press.value = reduce ? 0.92 : withTiming(0.92, MOTION.pressIn);
       }}
       onPressOut={() => {
@@ -271,7 +269,6 @@ export function CustomTabBar({ state, navigation }: TabBarProps) {
         function onPress() {
           const event = navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
           if (!focused && !event.defaultPrevented) {
-            if (route.name !== "create") haptics.select(); // Create already ticked on press-in
             navigation.navigate(route.name);
           }
         }

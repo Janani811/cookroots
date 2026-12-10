@@ -8,6 +8,7 @@ import { SectionHeader } from "@/components/ui/SectionHeader";
 import { Text } from "@/components/ui/Text";
 import type { TriedPost } from "@/lib/api";
 import { formatRelative } from "@/lib/format";
+import { useModeration } from "@/lib/moderation-context";
 
 /** "Cooked by the community" strip: photos and notes from people who made it. */
 export function TriedGallery({
@@ -24,6 +25,22 @@ export function TriedGallery({
   onAdd?: () => void;
   hasOwnPost?: boolean;
 }) {
+  const moderation = useModeration();
+  // Posts by people you blocked are hidden straight away (the API filters them too).
+  const visible = posts.filter((p) => !moderation.isBlocked(p.user.id));
+
+  function openPostMenu(post: TriedPost) {
+    Alert.alert("Post", undefined, [
+      { text: "Report post", onPress: () => moderation.report({ type: "tried_post", id: post.id }) },
+      {
+        text: `Block ${post.user.name || "this cook"}`,
+        style: "destructive",
+        onPress: () => moderation.confirmBlock({ id: post.user.id, name: post.user.name }),
+      },
+      { text: "Cancel", style: "cancel" },
+    ]);
+  }
+
   function confirmDelete(postId: string) {
     Alert.alert("Delete post", "Delete your tried-it post?", [
       { text: "Cancel", style: "cancel" },
@@ -35,7 +52,7 @@ export function TriedGallery({
     <View>
       <SectionHeader
         kicker="Cooked by the community"
-        title={posts.length ? `${posts.length} ${posts.length === 1 ? "cook" : "cooks"} made this` : "Made this?"}
+        title={visible.length ? `${visible.length} ${visible.length === 1 ? "cook" : "cooks"} made this` : "Made this?"}
       />
       <ScrollView
         horizontal
@@ -63,7 +80,7 @@ export function TriedGallery({
           </PressableScale>
         ) : null}
 
-        {posts.map((post) => {
+        {visible.map((post) => {
           const mine = post.user.id === currentUserId;
           return (
             <View key={post.id} className="w-56 overflow-hidden rounded-card bg-surface">
@@ -91,11 +108,15 @@ export function TriedGallery({
                       </Text>
                     </View>
                   </Pressable>
-                  {mine && (
+                  {mine ? (
                     <Pressable onPress={() => confirmDelete(post.id)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Delete your post">
                       <Icon name="trash-outline" size={17} color="muted" />
                     </Pressable>
-                  )}
+                  ) : currentUserId ? (
+                    <Pressable onPress={() => openPostMenu(post)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Post options">
+                      <Icon name="ellipsis-horizontal" size={17} color="muted" />
+                    </Pressable>
+                  ) : null}
                 </View>
                 {post.rating ? (
                   <View className="flex-row gap-0.5" accessibilityLabel={`${post.rating} out of 5 stars`}>

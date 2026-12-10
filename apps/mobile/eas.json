@@ -13,7 +13,7 @@
       },
       "channel": "development",
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://cookroots-api.vercel.app/api",
+        "EXPO_PUBLIC_API_URL": "https://10.89.43.92:9000/api",
         "EXPO_PUBLIC_WEB_URL": "https://cookroots.vercel.app"
       }
     },

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, View, type ScrollViewProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { cn } from "@/lib/cn";
+import { StatusBarScrim } from "./StatusBarScrim";
 
 /**
  * Standard screen body: warm background, 20px gutters, safe-area-aware bottom
@@ -56,11 +57,24 @@ export function ScreenContainer({
     </ScrollView>
   );
 
-  if (!avoidKeyboard) return scrollView;
+  // Content scrolls under the transparent status bar; cover it when this screen owns the top inset.
+  const scrim = topInset ? <StatusBarScrim /> : null;
+
+  if (!avoidKeyboard) {
+    return scrim ? (
+      <View className="flex-1 bg-background">
+        {scrollView}
+        {scrim}
+      </View>
+    ) : (
+      scrollView
+    );
+  }
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} className="flex-1 bg-background">
       {scrollView}
+      {scrim}
     </KeyboardAvoidingView>
   );
 }

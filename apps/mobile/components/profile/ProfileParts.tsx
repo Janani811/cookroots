@@ -1,11 +1,15 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
+import { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { SEGMENT_SLIDE } from "@/components/ui/SegmentedControl";
+import { AnimatedView } from "@/components/ui/animated";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Text } from "@/components/ui/Text";
 import { cn } from "@/lib/cn";
 import { haptics } from "@/lib/haptics";
 import type { ThemePreference } from "@/lib/theme-context";
+import { canCircularReveal, isRevealing, type RevealOrigin } from "@/lib/theme/circular-reveal";
 
 /** Serif section title with an optional quiet text action on the right. */
 export function SectionTitle({
@@ -142,25 +146,77 @@ const APPEARANCE: { value: ThemePreference; label: string; icon: IconName }[] = 
   { value: "system", label: "Auto", icon: "phone-portrait-outline" },
 ];
 
-/** Three small segments (Light · Dark · Auto) — about 40pt tall. */
-export function AppearanceSelector({ value, onChange }: { value: ThemePreference; onChange: (v: ThemePreference) => void }) {
+const SELECTOR_PAD = 4;
+
+/** Three small segments (Light · Dark · Auto) — about 40pt tall, with a pill that slides to the choice. */
+export function AppearanceSelector({
+  value,
+  onChange,
+}: {
+  value: ThemePreference;
+  /** `origin` is the tap point on screen, where the theme reveal starts. */
+  onChange: (v: ThemePreference, origin?: RevealOrigin) => void;
+}) {
+  const [width, setWidth] = useState(0);
+  // Show the tap at once; the theme change itself re-renders every open screen,
+  // so it runs a couple of frames later while the pill glides on the UI thread.
+  const [selected, setSelected] = useState(value);
+  useEffect(() => setSelected(value), [value]);
+  const index = Math.max(0, APPEARANCE.findIndex((o) => o.value === selected));
+  const segment = width > 0 ? (width - SELECTOR_PAD * 2) / APPEARANCE.length : 0;
+  const x = useSharedValue(0);
+  const placed = useRef(false);
+
+  useEffect(() => {
+    if (!segment) return;
+    const to = index * segment;
+    // Jump into place on first layout, and during a theme reveal (it's hidden
+    // under the snapshot, which would otherwise catch it mid-glide). Glide otherwise.
+    x.value = placed.current && !isRevealing() ? withTiming(to, SEGMENT_SLIDE) : to;
+    placed.current = true;
+  }, [index, segment, x]);
+
+  const pill = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
+
   return (
-    <View accessibilityRole="radiogroup" className="flex-row rounded-xl bg-sunken p-1">
+    <View
+      accessibilityRole="radiogroup"
+      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+      className="flex-row rounded-xl bg-sunken"
+      style={{ padding: SELECTOR_PAD }}
+    >
+      {segment ? (
+        <AnimatedView
+          pointerEvents="none"
+          className="absolute rounded-lg border border-line bg-surface"
+          style={[{ top: SELECTOR_PAD, bottom: SELECTOR_PAD, left: SELECTOR_PAD, width: segment }, pill]}
+        />
+      ) : null}
       {APPEARANCE.map((o) => {
-        const active = o.value === value;
+        const active = o.value === selected;
         return (
           <Pressable
             key={o.value}
-            onPress={() => {
-              if (!active) haptics.select();
-              onChange(o.value);
+            onPress={(e) => {
+              if (active) return;
+              haptics.select();
+              const origin = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
+              if (canCircularReveal()) {
+                // Snapshot first: the pill moves under the cover and the circle reveals it.
+                onChange(o.value, origin);
+                return;
+              }
+              // No reveal: show the tap at once, then let the theme re-render a frame or two later.
+              setSelected(o.value);
+              requestAnimationFrame(() => requestAnimationFrame(() => onChange(o.value, origin)));
             }}
             accessibilityRole="radio"
             accessibilityState={{ checked: active }}
             accessibilityLabel={o.value === "system" ? "Auto, match your phone" : o.label}
             className={cn(
-              "min-h-[36px] flex-1 flex-row items-center justify-center gap-1.5 rounded-lg border",
-              active ? "border-line bg-surface" : "border-transparent"
+              "min-h-[36px] flex-1 flex-row items-center justify-center gap-1.5 rounded-lg border border-transparent",
+              // Before the first layout there's no pill, so mark the choice directly.
+              !segment && active && "border-line bg-surface"
             )}
           >
             <Icon name={o.icon} size={15} color={active ? "primary" : "muted"} />

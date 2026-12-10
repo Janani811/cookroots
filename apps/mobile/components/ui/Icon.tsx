@@ -4,6 +4,8 @@ import Apple from "lucide-react-native/icons/apple";
 import ArrowLeft from "lucide-react-native/icons/arrow-left";
 import ArrowRight from "lucide-react-native/icons/arrow-right";
 import ArrowUp from "lucide-react-native/icons/arrow-up";
+import AudioLines from "lucide-react-native/icons/audio-lines";
+import Ban from "lucide-react-native/icons/ban";
 import Bell from "lucide-react-native/icons/bell";
 import BookOpen from "lucide-react-native/icons/book-open";
 import Bookmark from "lucide-react-native/icons/bookmark";
@@ -34,12 +36,12 @@ import Eye from "lucide-react-native/icons/eye";
 import EyeOff from "lucide-react-native/icons/eye-off";
 import FileText from "lucide-react-native/icons/file-text";
 import Fish from "lucide-react-native/icons/fish";
+import Flag from "lucide-react-native/icons/flag";
 import Flame from "lucide-react-native/icons/flame";
 import FlaskConical from "lucide-react-native/icons/flask-conical";
 import GalleryVerticalEnd from "lucide-react-native/icons/gallery-vertical-end";
 import Gauge from "lucide-react-native/icons/gauge";
 import Globe from "lucide-react-native/icons/globe";
-import Headphones from "lucide-react-native/icons/headphones";
 import Heart from "lucide-react-native/icons/heart";
 import House from "lucide-react-native/icons/house";
 import IceCreamCone from "lucide-react-native/icons/ice-cream-cone";
@@ -125,6 +127,8 @@ const GLYPHS = {
   "arrow-forward": o(ArrowRight),
   "arrow-undo": o(Undo2),
   "arrow-up": o(ArrowUp),
+  "audio-lines": o(AudioLines),
+  "ban-outline": o(Ban),
   "basket-outline": o(ShoppingBasket),
   "beaker-outline": o(FlaskConical),
   body: o(PersonStanding),
@@ -163,12 +167,11 @@ const GLYPHS = {
   "eye-outline": o(Eye),
   "fast-food-outline": o(Sandwich),
   "fish-outline": o(Fish),
+  "flag-outline": o(Flag),
   "flame-outline": o(Flame),
   "flash-outline": o(Zap),
   "globe-outline": o(Globe),
   "happy-outline": o(Smile),
-  headset: o(Headphones),
-  "headset-outline": o(Headphones),
   heart: f(Heart),
   "heart-outline": o(Heart),
   home: o(House),
@@ -209,6 +212,8 @@ const GLYPHS = {
   play: f(Play),
   "pricetag-outline": o(Tag),
   radio: o(CircleDot),
+  "radio-button-off": o(Circle),
+  "radio-button-on": o(CircleDot),
   refresh: o(RefreshCw),
   "remove-circle-outline": o(CircleMinus),
   "restaurant-outline": o(UtensilsCrossed),

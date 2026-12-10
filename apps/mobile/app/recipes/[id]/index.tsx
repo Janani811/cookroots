@@ -1,7 +1,7 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams } from "expo-router";
-import { useState } from "react";
-import { ActivityIndicator, Modal as RNModal, Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Alert, Modal as RNModal, Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
 import {
   Extrapolation,
   FadeIn,
@@ -51,6 +51,7 @@ import { cn } from "@/lib/cn";
 import { capitalize, formatCount, formatMinutes } from "@/lib/format";
 import { useRecipeDetail } from "@/lib/hooks/use-recipe-detail";
 import { useFocusedStatusBar } from "@/lib/hooks/use-status-bar";
+import { useModeration } from "@/lib/moderation-context";
 import { RECIPE_LANGUAGES, type RecipeLanguageCode } from "@/lib/languages";
 import { useColors, useTheme } from "@/lib/theme-context";
 
@@ -61,8 +62,10 @@ const BAR_ROW = 56;
 const INITIAL_COMMENTS = 3;
 
 export default function RecipeDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // `focus=comments` (from a comment notification) opens the recipe at its comments.
+  const { id, focus } = useLocalSearchParams<{ id: string; focus?: string }>();
   const insets = useSafeAreaInsets();
+  const moderation = useModeration();
   const { theme } = useTheme();
   const colors = useColors();
   const r = useRecipeDetail(id);
@@ -117,6 +120,16 @@ export default function RecipeDetailScreen() {
     opacity: interpolate(scrollY.value, [HERO_HEIGHT - 150, HERO_HEIGHT - 90], [0, 1], Extrapolation.CLAMP),
   }));
 
+  const [commentsY, setCommentsY] = useState(0);
+  const focusedComments = useRef(false);
+  useEffect(() => {
+    if (focus !== "comments" || focusedComments.current || !commentsY) return;
+    focusedComments.current = true;
+    // Let the screen settle first, so the jump isn't undone by layout.
+    const t = setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, commentsY - barHeight - 8), animated: true }), 300);
+    return () => clearTimeout(t);
+  }, [focus, commentsY, barHeight, scrollRef]);
+
   function goBack() {
     if (router.canGoBack()) router.back();
     else router.replace("/");
@@ -152,7 +165,30 @@ export default function RecipeDetailScreen() {
 
   if (!recipe) return <RecipeDetailSkeleton />;
 
-  const topLevel = r.comments.filter((c) => !c.parentCommentId);
+  // Comments by people you blocked disappear straight away (the API filters them too).
+  const comments = r.comments.filter((c) => !moderation.isBlocked(c.user?.id));
+  const topLevel = comments.filter((c) => !c.parentCommentId);
+  const authorBlocked = moderation.isBlocked(recipe.createdBy);
+
+  function openMoreMenu() {
+    if (!recipe) return;
+    const authorName = recipe.author?.name || "this cook";
+    Alert.alert("Recipe", undefined, [
+      { text: "Report recipe", onPress: () => moderation.report({ type: "recipe", id: recipe.id }) },
+      ...(recipe.createdBy
+        ? authorBlocked
+          ? [{ text: `Unblock ${authorName}`, onPress: () => moderation.unblock(recipe.createdBy!) }]
+          : [
+              {
+                text: `Block ${authorName}`,
+                style: "destructive" as const,
+                onPress: () => moderation.confirmBlock({ id: recipe.createdBy!, name: recipe.author?.name }),
+              },
+            ]
+        : []),
+      { text: "Cancel", style: "cancel" as const },
+    ]);
+  }
   const visibleThreads = showAllComments ? topLevel : topLevel.slice(0, INITIAL_COMMENTS);
   const time = formatMinutes(recipe.cookingTimeMinutes);
 
@@ -426,7 +462,7 @@ export default function RecipeDetailScreen() {
           </View>
 
           {/* Comments */}
-          <View className="mt-10">
+          <View className="mt-10" onLayout={(e) => setCommentsY(HERO_HEIGHT - SHEET_OVERLAP + e.nativeEvent.layout.y)}>
             <SectionHeader kicker="Conversation" title={`Comments${recipe.commentsCount ? ` · ${recipe.commentsCount}` : ""}`} />
             <View className="mt-4">
               <CommentComposer avatar={user ? { uri: user.profileImage, name: user.name } : undefined} onSubmit={r.addComment} />
@@ -437,7 +473,7 @@ export default function RecipeDetailScreen() {
                   <CommentThread
                     key={comment.id}
                     comment={comment}
-                    replies={r.comments.filter((c) => c.parentCommentId === comment.id)}
+                    replies={comments.filter((c) => c.parentCommentId === comment.id)}
                     onLike={r.likeComment}
                     onReact={(commentId, emoji, reactedByViewer) => r.react("comment", commentId, emoji, reactedByViewer)}
                     onSubmitReply={r.submitReply}
@@ -494,6 +530,14 @@ export default function RecipeDetailScreen() {
             </Text>
           </AnimatedView>
           <IconButton icon="share-outline" variant={barSolid ? "soft" : "overlay"} onPress={share} accessibilityLabel="Share recipe" />
+          {!r.isOwner ? (
+            <IconButton
+              icon="ellipsis-vertical"
+              variant={barSolid ? "soft" : "overlay"}
+              onPress={openMoreMenu}
+              accessibilityLabel="More options: report or block"
+            />
+          ) : null}
         </View>
         {tabsPinned ? (
           <AnimatedView entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} className="border-b border-line bg-background px-5 pb-3">

@@ -16,6 +16,7 @@ import {
 import { FadeIn, FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AnimatedView } from "@/components/ui/animated";
+import { StatusBarScrim } from "@/components/ui/StatusBarScrim";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Text } from "@/components/ui/Text";
@@ -220,6 +221,7 @@ export function AuthShell({
           ) : null}
         </View>
       </ScrollView>
+      <StatusBarScrim />
     </KeyboardAvoidingView>
   );
 }

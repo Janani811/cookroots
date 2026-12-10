@@ -14,7 +14,7 @@ export const RECIPE_LANGUAGES = {
 export type RecipeLanguageCode = keyof typeof RECIPE_LANGUAGES;
 
 export const TTS_LOCALES: Record<RecipeLanguageCode, string> = {
-  en: "en-US",
+  en: "en-IN",
   de: "de-DE",
   ja: "ja-JP",
   fr: "fr-FR",

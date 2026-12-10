@@ -349,6 +349,7 @@ export default function ProfileScreen() {
         <ListRow icon="mail-outline" title="Email" subtitle={user.email} />
         <ListRow icon="person-outline" title="Edit profile" subtitle="Name, photo, bio and links" onPress={() => router.push("/edit-profile")} />
         <ListRow icon="eye-outline" title="View public profile" subtitle="See what other cooks see" onPress={() => router.push(`/users/${user.id}`)} />
+        <ListRow icon="ban-outline" title="Blocked people" subtitle="Unblock cooks you've blocked" onPress={() => router.push("/blocked-users")} />
         <ListRow icon="shield-checkmark-outline" title="Privacy policy" subtitle="What we collect and why" onPress={openPrivacyPolicy} last />
       </ListGroup>
       <ListGroup className="mt-3 border border-line">

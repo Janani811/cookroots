@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/Input";
 import { Text } from "@/components/ui/Text";
 import type { ReactionSummary } from "@/lib/api";
 import { formatRelative } from "@/lib/format";
+import { useModeration } from "@/lib/moderation-context";
 
 export type CommentData = {
   id: string;
@@ -51,6 +52,7 @@ function CommentRow({
   hasReplies?: boolean;
   isReply?: boolean;
 }) {
+  const moderation = useModeration();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
@@ -90,9 +92,14 @@ function CommentRow({
   }
 
   function openMenu() {
+    const author = comment.user;
     Alert.alert("Comment", undefined, [
       ...(isAuthor ? [{ text: "Edit", onPress: startEdit }] : []),
       ...(canDelete ? [{ text: "Delete", style: "destructive" as const, onPress: confirmDelete }] : []),
+      ...(!isAuthor ? [{ text: "Report comment", onPress: () => moderation.report({ type: "comment", id: comment.id }) }] : []),
+      ...(!isAuthor && author?.id
+        ? [{ text: `Block ${author.name || "this cook"}`, style: "destructive" as const, onPress: () => moderation.confirmBlock({ id: author.id!, name: author.name }) }]
+        : []),
       { text: "Cancel", style: "cancel" as const },
     ]);
   }
@@ -126,7 +133,8 @@ function CommentRow({
               {`${formatRelative(comment.createdAt)}${comment.updatedAt ? " · edited" : ""}`}
             </Text>
           </View>
-          {!editing && (isAuthor || canDelete) ? (
+          {/* Signed-in viewers get the menu: edit/delete their own, report/block others'. */}
+          {!editing && manage.currentUserId ? (
             <Pressable onPress={openMenu} hitSlop={10} accessibilityRole="button" accessibilityLabel="Comment options">
               <Icon name="ellipsis-horizontal" size={18} color="muted" />
             </Pressable>

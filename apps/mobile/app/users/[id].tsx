@@ -1,18 +1,22 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { Share, View } from "react-native";
+import { Alert, Share, View } from "react-native";
 import { ProfileHeader } from "@/components/ProfileHeader";
 import { RecipeCard } from "@/components/recipe/RecipeCard";
 import { ProfileSkeleton } from "@/components/Skeletons";
 import { StatusView } from "@/components/StatusView";
+import { Button } from "@/components/ui/Button";
+import { Icon } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/IconButton";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
 import { SectionHeader } from "@/components/ui/SectionHeader";
+import { Text } from "@/components/ui/Text";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { signatureRecipe } from "@/lib/categories";
 import { firstName, formatCount } from "@/lib/format";
 import { useFocusedStatusBar } from "@/lib/hooks/use-status-bar";
+import { useModeration } from "@/lib/moderation-context";
 import type { PublicUser, RecipeSummary } from "@/lib/types";
 
 function pairs<T>(items: T[]): T[][] {
@@ -29,6 +33,8 @@ export default function PublicProfileScreen() {
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const isSelf = !!viewer && viewer.id === id;
+  const moderation = useModeration();
+  const blocked = moderation.isBlocked(id);
   useFocusedStatusBar("light");
   const signature = useMemo(() => signatureRecipe(recipes), [recipes]);
   // The signature dish gets its own feature card, so the grid skips it.
@@ -60,7 +66,8 @@ export default function PublicProfileScreen() {
     return () => {
       cancelled = true;
     };
-  }, [id]);
+    // Refetch on unblock: their recipes were filtered out while blocked.
+  }, [id, blocked]);
 
   if (loading) return <ProfileSkeleton />;
 
@@ -81,6 +88,17 @@ export default function PublicProfileScreen() {
   const made = recipes.reduce((sum, r) => sum + (r.ratingsCount || 0), 0);
   const who = isSelf ? "you" : firstName(profile.name) ?? "this cook";
 
+  function openMoreMenu() {
+    if (!profile) return;
+    Alert.alert(profile.name || "This cook", undefined, [
+      { text: "Report profile", onPress: () => moderation.report({ type: "user", id: profile.id }) },
+      blocked
+        ? { text: "Unblock", onPress: () => moderation.unblock(profile.id) }
+        : { text: "Block", style: "destructive", onPress: () => moderation.confirmBlock({ id: profile.id, name: profile.name }) },
+      { text: "Cancel", style: "cancel" },
+    ]);
+  }
+
   function shareProfile() {
     if (!profile) return;
     const baseUrl = (process.env.EXPO_PUBLIC_WEB_URL ?? "https://cookroots.vercel.app").trim().replace(/\/+$/, "");
@@ -98,7 +116,14 @@ export default function PublicProfileScreen() {
       <ProfileHeader
         profile={profile}
         coverImageUrl={signature?.imageUrl}
-        topRight={<IconButton icon="share-outline" variant="overlay" onPress={shareProfile} accessibilityLabel="Share profile" />}
+        topRight={
+          <View className="flex-row gap-2">
+            <IconButton icon="share-outline" variant="overlay" onPress={shareProfile} accessibilityLabel="Share profile" />
+            {!isSelf ? (
+              <IconButton icon="ellipsis-vertical" variant="overlay" onPress={openMoreMenu} accessibilityLabel="More options: report or block" />
+            ) : null}
+          </View>
+        }
         stats={[
           { label: "Recipes", value: String(recipes.length) },
           { label: "Likes", value: formatCount(likes) },
@@ -106,32 +131,49 @@ export default function PublicProfileScreen() {
         ]}
       />
 
-      {signature && recipes.length > 1 ? (
+      {blocked ? (
+        <View className="mx-5 mt-9 items-center rounded-card bg-sunken px-6 py-7">
+          <Icon name="ban-outline" size={26} color="muted" />
+          <Text variant="subheading" className="mt-3 text-center">
+            {`You blocked ${firstName(profile.name) ?? "this cook"}`}
+          </Text>
+          <Text variant="bodySm" tone="muted" className="mt-1 text-center">
+            Their recipes, comments and posts are hidden from you.
+          </Text>
+          <Button variant="outline" size="sm" className="mt-4" onPress={() => moderation.unblock(profile.id)}>
+            Unblock
+          </Button>
+        </View>
+      ) : null}
+
+      {!blocked && signature && recipes.length > 1 ? (
         <View className="mt-9 px-5">
           <SectionHeader kicker="Signature dish" title={isSelf ? "Your most loved" : firstName(profile.name) ? `${firstName(profile.name)}'s most loved` : "Most loved"} />
           <RecipeCard variant="feature" className="mt-4" recipe={signature} onPress={() => router.push(`/recipes/${signature.id}`)} />
         </View>
       ) : null}
 
-      <View className="mt-9 px-5">
-        <SectionHeader kicker={isSelf ? "How others see you" : "Their kitchen"} title={signature && recipes.length > 1 ? `More from ${who}` : `Recipes by ${who}`} />
-        <View className="mt-5">
-          {recipes.length === 0 ? (
-            <StatusView compact icon="book-outline" title="No public recipes yet" description={`When ${who} shares a recipe, it'll show up here.`} />
-          ) : (
-            <View className="gap-6">
-              {pairs(rest).map((row) => (
-                <View key={row[0].id} className="flex-row gap-4">
-                  {row.map((item) => (
-                    <RecipeCard key={item.id} variant="tile" recipe={item} onPress={() => router.push(`/recipes/${item.id}`)} />
-                  ))}
-                  {row.length === 1 ? <View className="flex-1" /> : null}
-                </View>
-              ))}
-            </View>
-          )}
+      {!blocked ? (
+        <View className="mt-9 px-5">
+          <SectionHeader kicker={isSelf ? "How others see you" : "Their kitchen"} title={signature && recipes.length > 1 ? `More from ${who}` : `Recipes by ${who}`} />
+          <View className="mt-5">
+            {recipes.length === 0 ? (
+              <StatusView compact icon="book-outline" title="No public recipes yet" description={`When ${who} shares a recipe, it'll show up here.`} />
+            ) : (
+              <View className="gap-6">
+                {pairs(rest).map((row) => (
+                  <View key={row[0].id} className="flex-row gap-4">
+                    {row.map((item) => (
+                      <RecipeCard key={item.id} variant="tile" recipe={item} onPress={() => router.push(`/recipes/${item.id}`)} />
+                    ))}
+                    {row.length === 1 ? <View className="flex-1" /> : null}
+                  </View>
+                ))}
+              </View>
+            )}
+          </View>
         </View>
-      </View>
+      ) : null}
     </ScreenContainer>
   );
 }

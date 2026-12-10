@@ -1,4 +1,4 @@
-import { useFocusEffect } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { AppState, Linking, View } from "react-native";
 import { Button } from "@/components/ui/Button";
@@ -52,12 +52,12 @@ export function PushPreference() {
           Push notifications
         </Text>
         <Text variant="caption" tone="muted">
-          {permission === null ? " " : on ? "On · likes, comments, ratings and more" : "Off on this phone"}
+          {permission === null ? " " : on ? "On · choose which kinds you get" : "Off on this phone"}
         </Text>
       </View>
       {permission === null ? null : on ? (
-        <Button size="sm" variant="ghost" onPress={() => Linking.openSettings()} accessibilityLabel="Notification settings">
-          Settings
+        <Button size="sm" variant="ghost" onPress={() => router.push("/notification-settings")} accessibilityLabel="Choose which notifications you get">
+          Choose
         </Button>
       ) : askable ? (
         <Button size="sm" onPress={turnOn} loading={busy}>

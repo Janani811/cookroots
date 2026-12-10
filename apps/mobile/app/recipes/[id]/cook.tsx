@@ -1,3 +1,4 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useKeepAwake } from "expo-keep-awake";
 import { router, useLocalSearchParams } from "expo-router";
 import * as Speech from "expo-speech";
@@ -13,6 +14,8 @@ import { Sheet } from "@/components/ui/Modal";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { Text } from "@/components/ui/Text";
 import { api } from "@/lib/api";
+import { DEFAULT_VOICE_SPEED, isVoiceSpeed, nextVoiceSpeed, voiceSpeed, type VoiceSpeed } from "@/lib/cook-voice";
+import { cacheRecipe, readCachedRecipe } from "@/lib/recipe-cache";
 import { cn } from "@/lib/cn";
 import { detectTimer, ingredientsInStep } from "@/lib/cook-timers";
 import { formatClock } from "@/lib/format";
@@ -22,26 +25,36 @@ import { TTS_LOCALES, type RecipeLanguageCode } from "@/lib/languages";
 import { brand } from "@/lib/theme/tokens";
 import type { RecipeDetail } from "@/lib/types";
 
+const AUTO_READ_KEY = "cookroots_cook_auto_read";
+const VOICE_SPEED_KEY = "cookroots_cook_voice_speed";
+
+
 type Timer = { label: string; total: number; endsAt: number | null; remaining: number; step: number; done: boolean };
 
 /** Round control on the dark cooking surface. */
 function CookControl({
   icon,
+  text,
   label,
   onPress,
   active,
   size = "md",
   disabled,
+  caption,
 }: {
-  icon: IconName;
+  icon?: IconName;
+  /** Short text shown in place of an icon (e.g. "1×"). */
+  text?: string;
   label: string;
   onPress: () => void;
   active?: boolean;
   size?: "md" | "lg";
   disabled?: boolean;
+  /** Short visible label under the button. */
+  caption?: string;
 }) {
   const box = size === "lg" ? "h-[72px] w-[72px]" : "h-14 w-14";
-  return (
+  const button = (
     <PressableScale
       onPress={onPress}
       disabled={disabled}
@@ -51,8 +64,39 @@ function CookControl({
       accessibilityState={{ selected: !!active, disabled: !!disabled }}
       className={cn("items-center justify-center rounded-full", box, active ? "bg-saffron" : "bg-white/10", disabled && "opacity-40")}
     >
-      <Icon name={icon} size={size === "lg" ? 30 : 22} color={active ? brand.forestNight : brand.cream} />
+      {text ? (
+        <Text
+          variant="raw"
+          tone="none"
+          numberOfLines={1}
+          // Has to fit inside the round button at any system text size.
+          maxFontSizeMultiplier={1.15}
+          className={cn("font-sans-bold text-[15px] leading-[19px]", active ? "text-forest-night" : "text-cream")}
+        >
+          {text}
+        </Text>
+      ) : icon ? (
+        <Icon name={icon} size={size === "lg" ? 30 : 22} color={active ? brand.forestNight : brand.cream} />
+      ) : null}
     </PressableScale>
+  );
+  if (!caption) return button;
+  return (
+    <View className="items-center gap-1.5">
+      {button}
+      <Text
+        variant="caption"
+        tone="none"
+        importantForAccessibility="no"
+        accessibilityElementsHidden
+        numberOfLines={1}
+        // Four captions share one row under the buttons.
+        maxFontSizeMultiplier={1.3}
+        className={cn("font-sans-semibold", active ? "text-saffron" : "text-cream/60")}
+      >
+        {caption}
+      </Text>
+    </View>
   );
 }
 
@@ -69,6 +113,19 @@ export default function CookModeScreen() {
   const [direction, setDirection] = useState<1 | -1>(1);
   const [finished, setFinished] = useState(false);
   const [autoRead, setAutoRead] = useState(false);
+  const [voiceSpeedId, setVoiceSpeedId] = useState<VoiceSpeed>(DEFAULT_VOICE_SPEED);
+  const [voicePrefsLoaded, setVoicePrefsLoaded] = useState(false);
+  // Auto-read and reading speed are remembered between cooking sessions.
+  useEffect(() => {
+    AsyncStorage.multiGet([AUTO_READ_KEY, VOICE_SPEED_KEY])
+      .then(([[, auto], [, speed]]) => {
+        if (auto === "1") setAutoRead(true);
+        if (isVoiceSpeed(speed)) setVoiceSpeedId(speed);
+      })
+      .catch(() => {})
+      .finally(() => setVoicePrefsLoaded(true));
+  }, []);
+  const speed = voiceSpeed(voiceSpeedId);
   const [speaking, setSpeaking] = useState(false);
   const [ingredientsOpen, setIngredientsOpen] = useState(false);
   const [timer, setTimer] = useState<Timer | null>(null);
@@ -83,10 +140,17 @@ export default function CookModeScreen() {
     api
       .getRecipe(id)
       .then((data) => {
-        if (!cancelled) setRecipe(data);
+        if (cancelled) return;
+        setRecipe(data);
+        cacheRecipe(data);
       })
-      .catch((err) => {
-        if (!cancelled) setLoadError(isNetworkError(err) ? "network" : "notFound");
+      .catch(async (err) => {
+        const network = isNetworkError(err);
+        // No signal in the kitchen: cook from the copy saved when it was last opened.
+        const cached = network ? await readCachedRecipe(id) : null;
+        if (cancelled) return;
+        if (cached) setRecipe(cached);
+        else setLoadError(network ? "network" : "notFound");
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -130,14 +194,23 @@ export default function CookModeScreen() {
     [current, ingredients]
   );
 
-  function speakStep(text: string) {
+  // With auto-read on, read the first step as soon as cooking starts.
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (autoStarted.current || !voicePrefsLoaded || !current) return;
+    autoStarted.current = true;
+    if (autoRead) speakStep(current.instructionText);
+    // Once per visit, when the recipe and saved settings are both ready.
+  }, [voicePrefsLoaded, current]);
+
+  function speakStep(text: string, rate: number = speed.rate) {
     if (!text) return;
     Speech.stop();
     const langCode = recipe?.language as RecipeLanguageCode | undefined;
     setSpeaking(true);
     Speech.speak(text, {
       language: langCode ? TTS_LOCALES[langCode] : undefined,
-      rate: 0.95,
+      rate,
       onDone: () => setSpeaking(false),
       onStopped: () => setSpeaking(false),
       onError: () => setSpeaking(false),
@@ -178,7 +251,17 @@ export default function CookModeScreen() {
     haptics.select();
     const nextValue = !autoRead;
     setAutoRead(nextValue);
+    AsyncStorage.setItem(AUTO_READ_KEY, nextValue ? "1" : "0").catch(() => {});
     if (nextValue && current?.instructionText && !speaking) speakStep(current.instructionText);
+  }
+
+  function cycleVoiceSpeed() {
+    haptics.select();
+    const next = nextVoiceSpeed(voiceSpeedId);
+    setVoiceSpeedId(next.id);
+    AsyncStorage.setItem(VOICE_SPEED_KEY, next.id).catch(() => {});
+    // Hear the difference straight away.
+    if (current?.instructionText) speakStep(current.instructionText, next.rate);
   }
 
   function startTimer(seconds: number, label: string) {
@@ -411,16 +494,39 @@ export default function CookModeScreen() {
         </AnimatedView>
       ) : null}
 
-      {/* Voice controls */}
-      <View className="flex-row items-center justify-center gap-5 pb-5">
-        <CookControl icon="refresh" label="Replay step" onPress={() => current && speakStep(current.instructionText)} />
-        <CookControl icon={speaking ? "stop" : "play"} label={speaking ? "Stop reading" : "Read step aloud"} onPress={togglePlay} size="lg" active={speaking} />
+      {/* Voice controls: Read stays centred between the side groups */}
+      <View className="flex-row items-end gap-5 px-5 pb-5">
+        <View className="flex-1 flex-row items-end justify-end gap-4">
+          <CookControl
+            text={speed.short}
+            label={`Reading speed: ${speed.label}. Tap to change.`}
+            caption="Speed"
+            onPress={cycleVoiceSpeed}
+          />
+          <CookControl
+            icon="refresh"
+            label="Replay step"
+            caption="Replay"
+            onPress={() => current && speakStep(current.instructionText)}
+          />
+        </View>
         <CookControl
-          icon={autoRead ? "headset" : "headset-outline"}
-          label={autoRead ? "Auto-read on" : "Auto-read off"}
-          onPress={toggleAutoRead}
-          active={autoRead}
+          icon={speaking ? "stop" : "play"}
+          label={speaking ? "Stop reading" : "Read step aloud"}
+          caption={speaking ? "Stop" : "Read"}
+          onPress={togglePlay}
+          size="lg"
+          active={speaking}
         />
+        <View className="flex-1 flex-row items-end justify-start gap-4">
+          <CookControl
+            icon="audio-lines"
+            label={autoRead ? "Auto-read on: each step is read when you reach it" : "Auto-read off"}
+            caption="Auto-read"
+            onPress={toggleAutoRead}
+            active={autoRead}
+          />
+        </View>
       </View>
 
       {/* Step navigation */}
