@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { runInBackground } from '../common/background';
 import {
   and,
   eq,
@@ -47,8 +48,9 @@ export class NotificationsService {
       .returning();
 
     // Don't make the request wait for the phone push: it is several more DB
-    // reads plus a call to Expo (up to 3 s). sendPush never throws.
-    void this.sendPush(params);
+    // reads plus a call to Expo (up to 3 s). runInBackground keeps the Vercel
+    // function alive until it's sent.
+    runInBackground(this.sendPush(params), 'push notification');
     return notification;
   }
 

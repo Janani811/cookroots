@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { runInBackground } from '../common/background';
 import {
   and,
   contentReports,
@@ -107,7 +108,12 @@ export class ModerationService {
 
     // A repeat report of the same item by the same person is accepted quietly.
     // The team alert is an SMTP send (seconds); the reporter needn't wait for it.
-    if (report) void this.alertTeam(report.id, dto, details, target).catch(() => {});
+    if (report) {
+      runInBackground(
+        this.alertTeam(report.id, dto, details, target),
+        'report alert email',
+      );
+    }
     return { reported: true };
   }
 
