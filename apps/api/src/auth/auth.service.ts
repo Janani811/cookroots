@@ -456,14 +456,25 @@ export class AuthService {
    * sessions existed (no `sid`), or a revoked session.
    */
   async verifyToken(token: string): Promise<string> {
+    return (await this.verifySession(token)).userId;
+  }
+
+  /**
+   * verifyToken plus whether the user's email is verified, in one query, so
+   * VerifiedEmailGuard needn't hit the database again on the same request.
+   */
+  async verifySession(
+    token: string,
+  ): Promise<{ userId: string; emailVerified: boolean }> {
     const payload = this.jwtService.verify<{ sub: string; sid?: string }>(
       token,
     );
     if (!payload.sid) throw new UnauthorizedException('Session expired');
 
     const [session] = await this.db
-      .select({ id: sessions.id })
+      .select({ id: sessions.id, emailVerifiedAt: users.emailVerifiedAt })
       .from(sessions)
+      .innerJoin(users, eq(users.id, sessions.userId))
       .where(
         and(
           eq(sessions.id, payload.sid),
@@ -473,7 +484,7 @@ export class AuthService {
       )
       .limit(1);
     if (!session) throw new UnauthorizedException('Session expired');
-    return payload.sub;
+    return { userId: payload.sub, emailVerified: !!session.emailVerifiedAt };
   }
 
   /** Logs out this token's device. Invalid/expired tokens are a no-op. */

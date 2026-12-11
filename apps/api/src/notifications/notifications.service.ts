@@ -46,7 +46,9 @@ export class NotificationsService {
       .values(params)
       .returning();
 
-    await this.sendPush(params);
+    // Don't make the request wait for the phone push: it is several more DB
+    // reads plus a call to Expo (up to 3 s). sendPush never throws.
+    void this.sendPush(params);
     return notification;
   }
 

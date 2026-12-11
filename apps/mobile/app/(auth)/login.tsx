@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useCallback, useRef, useState } from "react";
-import { Pressable, type TextInput } from "react-native";
+import { Keyboard, Pressable, type TextInput } from "react-native";
 import { AuthFooterLink, AuthShell, authErrorMessage, EMAIL_RE, FormNotice } from "@/components/auth/AuthShell";
 import { CodeStep } from "@/components/auth/CodeStep";
 import { Button } from "@/components/ui/Button";
@@ -13,21 +13,28 @@ import { haptics } from "@/lib/haptics";
 
 type Step = "email" | "code" | "password";
 
-/** Return to wherever sign-in was requested from. */
+/**
+ * Return to wherever sign-in was requested from. The keyboard is closed first
+ * and the navigation waits a frame: popping the screen while a focused input
+ * still holds the keyboard (the code step) could leave a blank screen.
+ */
 function finishSignIn() {
-  if (router.canGoBack()) router.back();
-  else router.replace("/(tabs)/profile");
+  Keyboard.dismiss();
+  requestAnimationFrame(() => {
+    if (router.canGoBack()) router.back();
+    else router.replace("/(tabs)/profile");
+  });
 }
 
 /**
- * Sign in. Default is passwordless: email → 6-digit emailed code. Accounts
- * with a password can still use it via "Use password instead".
+ * Sign in. Default is email + password; anyone can instead get a 6-digit
+ * code by email via "Email me a sign-in code instead".
  */
 export default function LoginScreen() {
   const { login } = useAuth();
   const passwordRef = useRef<TextInput>(null);
   const busy = useRef(false);
-  const [step, setStep] = useState<Step>("email");
+  const [step, setStep] = useState<Step>("password");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [devCode, setDevCode] = useState<string | undefined>();

@@ -21,7 +21,9 @@ export class JwtAuthGuard implements CanActivate {
 
     try {
       // Also checks the session hasn't been logged out / revoked.
-      request.userId = await this.authService.verifyToken(token);
+      const session = await this.authService.verifySession(token);
+      request.userId = session.userId;
+      request.emailVerified = session.emailVerified;
       return true;
     } catch {
       throw new UnauthorizedException('Invalid or expired token');

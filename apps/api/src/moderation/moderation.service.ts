@@ -106,7 +106,8 @@ export class ModerationService {
       .returning({ id: contentReports.id });
 
     // A repeat report of the same item by the same person is accepted quietly.
-    if (report) await this.alertTeam(report.id, dto, details, target);
+    // The team alert is an SMTP send (seconds); the reporter needn't wait for it.
+    if (report) void this.alertTeam(report.id, dto, details, target).catch(() => {});
     return { reported: true };
   }
 

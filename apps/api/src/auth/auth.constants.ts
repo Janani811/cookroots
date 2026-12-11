@@ -21,7 +21,11 @@ export function isMobileClient(request: Request): boolean {
 }
 
 /** Express request after one of the auth guards has run. */
-export type AuthenticatedRequest = Request & { userId?: string };
+export type AuthenticatedRequest = Request & {
+  userId?: string;
+  /** Set by JwtAuthGuard from the same query as the session check. */
+  emailVerified?: boolean;
+};
 
 export function extractToken(request: Request): string | null {
   const authHeader = request.headers.authorization;

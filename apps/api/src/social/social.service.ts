@@ -143,14 +143,18 @@ export class SocialService {
     content: string,
     parentCommentId?: string,
   ) {
-    await this.enforceCommentLimits(recipeId, userId, content);
+    // Independent checks: run them together instead of one after another.
+    const [, ownerId] = await Promise.all([
+      this.enforceCommentLimits(recipeId, userId, content),
+      this.getRecipeOwner(recipeId),
+    ]);
 
     // Someone who blocked you won't get your comments on their recipe.
-    const ownerId = await this.getRecipeOwner(recipeId);
     if (ownerId && (await hasBlocked(this.db, ownerId, userId))) {
       throw new ForbiddenException("You can't comment on this recipe");
     }
 
+    let parentAuthorId: string | null = null;
     if (parentCommentId) {
       const [parent] = await this.db
         .select({
@@ -172,32 +176,29 @@ export class SocialService {
       if (await hasBlocked(this.db, parent.userId, userId)) {
         throw new ForbiddenException("You can't reply to this comment");
       }
+      parentAuthorId = parent.userId;
     }
 
-    const [comment] = await this.db
-      .insert(recipeComments)
-      .values({ recipeId, userId, content, parentCommentId })
-      .returning();
-
-    const [user] = await this.db
-      .select({
-        id: users.id,
-        name: users.name,
-        profileImage: users.profileImage,
-      })
-      .from(users)
-      .where(eq(users.id, userId))
-      .limit(1);
+    const [[comment], [user]] = await Promise.all([
+      this.db
+        .insert(recipeComments)
+        .values({ recipeId, userId, content, parentCommentId })
+        .returning(),
+      this.db
+        .select({
+          id: users.id,
+          name: users.name,
+          profileImage: users.profileImage,
+        })
+        .from(users)
+        .where(eq(users.id, userId))
+        .limit(1),
+    ]);
 
     if (parentCommentId) {
-      const [parent] = await this.db
-        .select({ userId: recipeComments.userId })
-        .from(recipeComments)
-        .where(eq(recipeComments.id, parentCommentId))
-        .limit(1);
-      if (parent) {
+      if (parentAuthorId) {
         await this.notificationsService.create({
-          userId: parent.userId,
+          userId: parentAuthorId,
           actorId: userId,
           type: 'reply',
           recipeId,

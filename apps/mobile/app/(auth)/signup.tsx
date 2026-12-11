@@ -65,8 +65,11 @@ export default function SignupScreen() {
 
   function finish() {
     toast.success(`Welcome to CookRoots, ${trimmedName.split(" ")[0]}!`);
-    if (router.canGoBack()) router.back();
-    else router.replace("/(tabs)/profile");
+    // Let the code step release the keyboard before this screen closes.
+    requestAnimationFrame(() => {
+      if (router.canGoBack()) router.back();
+      else router.replace("/(tabs)/profile");
+    });
   }
 
   if (step === "code") {

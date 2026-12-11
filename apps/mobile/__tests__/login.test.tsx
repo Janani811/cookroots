@@ -22,9 +22,22 @@ beforeEach(() => {
 
 const typeEmail = (v: string) => fireEvent.changeText(screen.getByLabelText("Email address"), v);
 
-describe("Sign in with an email code (default)", () => {
-  it("validates the email before sending a code", async () => {
+async function renderCodeStep() {
+  await render(<LoginScreen />);
+  await fireEvent.press(screen.getByRole("button", { name: "Email me a sign-in code instead" }));
+}
+
+describe("Sign in with an email code", () => {
+  it("is offered from the default password form", async () => {
     await render(<LoginScreen />);
+    expect(screen.getByLabelText("Password")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Email me a sign-in code instead" }));
+    expect(screen.queryByLabelText("Password")).toBeNull();
+    expect(screen.getByRole("button", { name: "Continue with email" })).toBeTruthy();
+  });
+
+  it("validates the email before sending a code", async () => {
+    await renderCodeStep();
     await fireEvent.press(screen.getByRole("button", { name: "Continue with email" }));
     expect(screen.getByText("Enter your email address")).toBeTruthy();
     await typeEmail("not-an-email");
@@ -36,7 +49,7 @@ describe("Sign in with an email code (default)", () => {
   it("sends a code, then signs in when six digits are entered", async () => {
     api.requestLoginCode.mockResolvedValueOnce({ message: "ok", expiresInMinutes: 10 });
     signInWithCode.mockResolvedValueOnce(undefined);
-    await render(<LoginScreen />);
+    await renderCodeStep();
     await typeEmail("  cook@example.com ");
     await fireEvent.press(screen.getByRole("button", { name: "Continue with email" }));
 
@@ -51,7 +64,7 @@ describe("Sign in with an email code (default)", () => {
   it("shows the API's message and clears the code when it's wrong", async () => {
     api.requestLoginCode.mockResolvedValueOnce({ message: "ok", expiresInMinutes: 10 });
     signInWithCode.mockRejectedValueOnce(new Error("That code isn't right. 4 tries left."));
-    await render(<LoginScreen />);
+    await renderCodeStep();
     await typeEmail("cook@example.com");
     await fireEvent.press(screen.getByRole("button", { name: "Continue with email" }));
     await screen.findByText("Check your email.");
@@ -64,7 +77,7 @@ describe("Sign in with an email code (default)", () => {
 
   it("goes back to the email step from the code step", async () => {
     api.requestLoginCode.mockResolvedValueOnce({ message: "ok", expiresInMinutes: 10 });
-    await render(<LoginScreen />);
+    await renderCodeStep();
     await typeEmail("cook@example.com");
     await fireEvent.press(screen.getByRole("button", { name: "Continue with email" }));
     await screen.findByText("Check your email.");
@@ -73,10 +86,9 @@ describe("Sign in with an email code (default)", () => {
   });
 });
 
-describe("Password fallback", () => {
+describe("Password sign-in (default)", () => {
   async function openPassword() {
     await render(<LoginScreen />);
-    await fireEvent.press(screen.getByRole("button", { name: "Use password instead" }));
   }
 
   it("validates both fields without calling the API", async () => {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Pressable, TextInput, View } from "react-native";
+import { Keyboard, Pressable, TextInput, View } from "react-native";
 import { AuthShell, authErrorMessage, FormNotice } from "@/components/auth/AuthShell";
 import { CODE_LENGTH, CodeInput } from "@/components/auth/CodeInput";
 import { Button } from "@/components/ui/Button";
@@ -61,17 +61,21 @@ export function CodeStep({
     setError("");
     try {
       await signInWithCode(email, full);
-      haptics.success();
-      onSignedIn();
     } catch (err) {
       haptics.error();
       setError(authErrorMessage(err, err instanceof Error && err.message ? err.message : "That code didn't work."));
       setCode("");
-      inputRef.current?.focus();
-    } finally {
       busy.current = false;
       setVerifying(false);
+      inputRef.current?.focus();
+      return;
     }
+    // Signed in: this screen is about to close. Release the keyboard and don't
+    // touch state again (busy stays set, so the code can't be resubmitted).
+    haptics.success();
+    inputRef.current?.blur();
+    Keyboard.dismiss();
+    onSignedIn();
   }
 
   function onChange(next: string) {

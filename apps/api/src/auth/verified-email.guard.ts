@@ -20,10 +20,14 @@ export class VerifiedEmailGuard implements CanActivate {
   constructor(private readonly authService: AuthService) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const { userId } = context
+    const { userId, emailVerified } = context
       .switchToHttp()
       .getRequest<AuthenticatedRequest>();
-    if (userId && (await this.authService.isEmailVerified(userId))) return true;
+    // JwtAuthGuard normally already looked this up; only query if it didn't.
+    const verified =
+      emailVerified ??
+      (!!userId && (await this.authService.isEmailVerified(userId)));
+    if (userId && verified) return true;
     throw new ForbiddenException({
       statusCode: 403,
       code: 'EMAIL_NOT_VERIFIED',
