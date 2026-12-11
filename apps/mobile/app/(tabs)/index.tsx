@@ -1,6 +1,6 @@
 import { router, useFocusEffect, useIsFocused } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from "react-native";
 import {
   Extrapolation,
   FadeInDown,
@@ -75,7 +75,7 @@ export default function HomeScreen() {
   // mounts behind another screen (e.g. right after signing in) can otherwise stay
   // stuck invisible on Android.
   const focused = useIsFocused();
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { update: updateDraft } = useCreateRecipe();
@@ -208,7 +208,12 @@ export default function HomeScreen() {
   const headerActions = (
     <View className="flex-row items-center gap-2">
       <NotificationBellButton />
-      {user ? (
+      {authLoading ? (
+        // Session still being checked: a neutral placeholder, not "Sign in".
+        <View className="h-8 w-8 items-center justify-center" accessibilityLabel="Checking your sign-in">
+          <ActivityIndicator size="small" color={colors.primary} />
+        </View>
+      ) : user ? (
         <Pressable onPress={() => router.push("/(tabs)/profile")} accessibilityRole="button" accessibilityLabel="Your profile" hitSlop={6}>
           <Avatar uri={user.profileImage} name={user.name} size="sm" />
         </Pressable>

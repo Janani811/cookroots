@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { Dialog } from "@/components/ui/Dialog";
 import { AuthGate } from "@/components/AuthGate";
 import { AppearanceSelector, Panel, SectionTitle, Stat, ToolCard } from "@/components/profile/ProfileParts";
@@ -72,7 +72,7 @@ function CreatePrompt({ first }: { first: boolean }) {
 }
 
 export default function ProfileScreen() {
-  const { user, logout } = useAuth();
+  const { user, loading: authLoading, logout } = useAuth();
   const { preference, setTheme, theme } = useTheme();
   const colors = useColors();
   const { savedCount } = useSaved();
@@ -101,6 +101,15 @@ export default function ProfileScreen() {
       loadProfile();
     }, [loadProfile])
   );
+
+  // Still checking the saved session: don't flash "Join the table" first.
+  if (authLoading) {
+    return (
+      <View className="flex-1 items-center justify-center bg-background" accessibilityLabel="Loading your profile">
+        <ActivityIndicator color={colors.primary} />
+      </View>
+    );
+  }
 
   if (!user) {
     return (
